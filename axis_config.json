@@ -1,0 +1,29 @@
+{
+  "camera_index": 0,
+  "camera_width": 640,
+  "camera_height": 480,
+  "max_hands": 1,
+  "detection_confidence": 0.7,
+  "tracking_confidence": 0.5,
+  "gesture_confidence_threshold": 0.72,
+  "mouse_control_enabled": true,
+  "mouse_smoothing": 0.35,
+  "click_cooldown": 0.5,
+  "hold_frames": 4,
+  "brightness": 0,
+  "contrast": 1.0,
+  "show_landmarks": true,
+  "show_fps": true,
+  "show_bounding_box": true,
+  "mirror_display": true,
+  "action_execution_enabled": false,
+  "gesture_mappings": {
+    "open_palm": "move_mouse",
+    "fist": "left_click",
+    "point": "right_click",
+    "peace": "scroll_mode",
+    "pinch": "zoom_mode",
+    "thumbs_up": "switch_window",
+    "ok_sign": "confirm"
+  }
+}

@@ -1,0 +1,410 @@
+"""
+axis/actions.py
+───────────────
+Action executor mapping gestures → OS-level mouse/keyboard events.
+
+Features:
+  • Kalman-filtered cursor trajectory smoothing (4-state: x, y, dx, dy)
+  • Modal gesture states: scroll mode, zoom mode
+  • Drag operation (fist-hold + movement)
+  • Dead-zone filtering to suppress jitter
+  • Cooldown timers to prevent rapid-fire actions
+"""
+
+import time
+import threading
+import numpy as np
+
+from .kalman import KalmanFilter2D
+
+try:
+    import pyautogui
+    pyautogui.FAILSAFE = True
+    pyautogui.PAUSE    = 0
+    _HAS_PYAUTOGUI = True
+except ImportError:
+    _HAS_PYAUTOGUI = False
+
+
+# ── Modal states ─────────────────────────────────────────────────────────────
+
+class _Mode:
+    NORMAL = "normal"
+    SCROLL = "scroll"
+    ZOOM   = "zoom"
+    DRAG   = "drag"
+
+
+class ActionExecutor:
+    """Maps classified gestures and tracked trajectories into OS-level events.
+
+    Supports:
+      - Cursor movement (Kalman-filtered)
+      - Left/right/double click
+      - Scroll mode (variable speed, directional)
+      - Zoom mode (hand distance → Ctrl+mousewheel)
+      - Drag (fist-hold while moving)
+      - Volume up/down
+      - Window switching, tab navigation
+    """
+
+    _IDX_TIP   = 8    # index finger tip
+    _IDX_THUMB = 4    # thumb tip
+    _IDX_WRIST = 0    # wrist
+
+    # Centre fraction of camera frame that maps to full screen
+    _ACTIVE_REGION = 0.60
+
+    def __init__(self, smoothing: float = 0.35, click_cooldown: float = 0.5):
+        self.smoothing      = float(np.clip(smoothing, 0.0, 0.95))
+        self.click_cooldown = float(click_cooldown)
+        self.enabled        = False
+
+        # Active region bounds in normalised camera coords [0,1]
+        margin          = (1.0 - self._ACTIVE_REGION) / 2.0
+        self._cam_min   = margin
+        self._cam_max   = 1.0 - margin
+        self._cam_span  = self._cam_max - self._cam_min
+
+        if _HAS_PYAUTOGUI:
+            self._screen_w, self._screen_h = pyautogui.size()
+        else:
+            self._screen_w, self._screen_h = 1920, 1080
+
+        # Kalman filter for cursor smoothing (replaces simple EMA)
+        self._kalman = KalmanFilter2D(
+            process_noise=1e-4,
+            measurement_noise=5e-2,
+            dt=1.0 / 30,
+        )
+        self._kalman.reset(self._screen_w / 2, self._screen_h / 2)
+        self._kalman_initialised = False
+
+        # Modal state
+        self._mode          = _Mode.NORMAL
+        self._scroll_anchor = None     # (y,) when scroll mode activated
+        self._zoom_anchor   = None     # distance when zoom mode activated
+        self._drag_active   = False
+
+        # Per-action cooldown timestamps
+        self._last: dict[str, float] = {}
+
+        # Dead-zone
+        self._dead_zone = 0.003
+
+        # Display mirror & tracking state
+        self.mirror         = True
+        self._prev_smooth_x = None
+        self._prev_smooth_y = None
+
+        self._lock = threading.Lock()
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    @property
+    def mode(self) -> str:
+        """Current modal state for HUD display."""
+        return self._mode
+
+    def execute(self, action: str, landmarks=None) -> None:
+        """Execute the mapped action for the current gesture."""
+        if not self.enabled or not _HAS_PYAUTOGUI:
+            return
+        if not action or action == "none":
+            self._exit_modes()
+            return
+
+        with self._lock:
+            # If we were dragging and the action is no longer drag, release the mouse
+            if self._drag_active and action != "drag":
+                try:
+                    pyautogui.mouseUp()
+                except Exception:
+                    pass
+                self._drag_active = False
+                if self._mode == _Mode.DRAG:
+                    self._mode = _Mode.NORMAL
+
+            # If we were in scroll mode and action changed, reset scroll mode
+            if self._mode == _Mode.SCROLL and action != "scroll_mode":
+                self._mode = _Mode.NORMAL
+                self._scroll_anchor = None
+
+            # If we were in zoom mode and action changed, reset zoom mode
+            if self._mode == _Mode.ZOOM and action != "zoom_mode":
+                self._mode = _Mode.NORMAL
+                self._zoom_anchor = None
+
+            dispatch = {
+                "move_mouse":    lambda: self._move_mouse(landmarks),
+                "left_click":    lambda: self._click("left"),
+                "right_click":   lambda: self._click("right"),
+                "double_click":  lambda: self._double_click(),
+                "confirm":       lambda: self._confirm(),
+                "scroll_up":     lambda: self._scroll(1),
+                "scroll_down":   lambda: self._scroll(-1),
+                "scroll_mode":   lambda: self._enter_scroll_mode(landmarks),
+                "zoom_mode":     lambda: self._enter_zoom_mode(landmarks),
+                "drag":          lambda: self._do_drag(landmarks),
+                "volume_up":     lambda: self._volume("up"),
+                "volume_down":   lambda: self._volume("down"),
+                "switch_window": lambda: self._switch_window(),
+                "next_tab":      lambda: self._tab("next"),
+                "prev_tab":      lambda: self._tab("prev"),
+            }
+            fn = dispatch.get(action)
+            if fn:
+                fn()
+
+    def update_settings(self, smoothing: float = None, click_cooldown: float = None):
+        with self._lock:
+            if smoothing is not None:
+                self.smoothing = float(np.clip(smoothing, 0.0, 0.95))
+                # Dynamically tune Kalman measurement noise with smoothing slider
+                # higher smoothing = higher measurement noise = more trajectory filtering
+                meas_noise = 1e-2 + (self.smoothing * 0.15)
+                self._kalman.R = np.eye(2) * meas_noise
+            if click_cooldown is not None:
+                self.click_cooldown = float(click_cooldown)
+
+    # ── Mouse (Kalman-filtered + Adaptive EMA) ───────────────────────────────
+
+    def _move_mouse(self, landmarks):
+        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+            return
+
+        tip = landmarks[self._IDX_TIP]
+
+        # Mirror + remap from active region to screen.
+        # When display is mirrored (webcam selfie mode), moving hand right moves
+        # landmark X to the right in the flipped frame, so cam_x = tip[0].
+        # When unmirrored, tip[0] moves left, so cam_x = 1.0 - tip[0].
+        cam_x = tip[0] if getattr(self, "mirror", True) else (1.0 - tip[0])
+        cam_y = tip[1]
+
+        norm_x = (cam_x - self._cam_min) / self._cam_span
+        norm_y = (cam_y - self._cam_min) / self._cam_span
+        norm_x = float(np.clip(norm_x, 0.0, 1.0))
+        norm_y = float(np.clip(norm_y, 0.0, 1.0))
+
+        raw_x = norm_x * self._screen_w
+        raw_y = norm_y * self._screen_h
+
+        # Edge safety margin
+        m = 6
+        raw_x = float(np.clip(raw_x, m, self._screen_w  - m))
+        raw_y = float(np.clip(raw_y, m, self._screen_h - m))
+
+        # Kalman filter: predict then update
+        if not self._kalman_initialised:
+            self._kalman.reset(raw_x, raw_y)
+            self._kalman_initialised = True
+            self._prev_smooth_x = raw_x
+            self._prev_smooth_y = raw_y
+
+        self._kalman.predict()
+        kx, ky = self._kalman.update(raw_x, raw_y)
+
+        # Adaptive speed-based EMA smoothing on top of Kalman:
+        if self._prev_smooth_x is None:
+            self._prev_smooth_x = kx
+            self._prev_smooth_y = ky
+
+        dist = np.hypot(kx - self._prev_smooth_x, ky - self._prev_smooth_y)
+        # Slower motion -> high smoothing to eliminate micro-jitter for precise clicking
+        # Faster motion -> responsive cursor tracking without lag
+        speed_factor = float(np.clip(dist / 60.0, 0.0, 1.0))
+        alpha = 0.25 + 0.60 * speed_factor
+
+        smooth_x = self._prev_smooth_x + alpha * (kx - self._prev_smooth_x)
+        smooth_y = self._prev_smooth_y + alpha * (ky - self._prev_smooth_y)
+        self._prev_smooth_x = smooth_x
+        self._prev_smooth_y = smooth_y
+
+        final_x = int(np.clip(smooth_x, m, self._screen_w - m))
+        final_y = int(np.clip(smooth_y, m, self._screen_h - m))
+
+        # Dead-zone check
+        try:
+            current = pyautogui.position()
+            dx_norm = abs(final_x - current[0]) / self._screen_w
+            dy_norm = abs(final_y - current[1]) / self._screen_h
+            if dx_norm < self._dead_zone and dy_norm < self._dead_zone:
+                return
+
+            pyautogui.moveTo(final_x, final_y, duration=0)
+        except Exception:
+            pass
+
+    def _confirm(self):
+        """Select / Confirm action (e.g. OK Sign) -> Press Enter key."""
+        if self._cooldown("confirm", 0.6):
+            try:
+                pyautogui.press("enter")
+            except Exception:
+                pass
+
+    # ── Click ─────────────────────────────────────────────────────────────────
+
+    def _click(self, button: str = "left"):
+        if self._cooldown("click", self.click_cooldown):
+            try:
+                pyautogui.click(button=button)
+            except Exception:
+                pass
+
+    def _double_click(self):
+        if self._cooldown("click", self.click_cooldown):
+            try:
+                pyautogui.doubleClick()
+            except Exception:
+                pass
+
+    # ── Scroll mode (variable speed, directional) ─────────────────────────────
+
+    def _enter_scroll_mode(self, landmarks):
+        """Scroll mode: hand vertical displacement from anchor controls
+        scroll speed and direction.  Moving hand up → scroll up, down → scroll down.
+        Speed is proportional to displacement."""
+        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+            return
+
+        tip_y = landmarks[self._IDX_TIP][1]
+
+        if self._mode != _Mode.SCROLL:
+            # Entering scroll mode — set anchor
+            self._mode = _Mode.SCROLL
+            self._scroll_anchor = tip_y
+            return
+
+        # Already in scroll mode — compute displacement from anchor
+        if self._scroll_anchor is not None:
+            delta = tip_y - self._scroll_anchor
+            # Threshold: need at least 2% displacement to scroll
+            if abs(delta) > 0.02:
+                # Speed scales with displacement (1-10 clicks per frame)
+                speed = int(np.clip(abs(delta) * 40, 1, 10))
+                direction = -1 if delta > 0 else 1  # hand down = scroll down
+                if self._cooldown("scroll", 0.06):
+                    try:
+                        pyautogui.scroll(direction * speed)
+                    except Exception:
+                        pass
+
+    def _scroll(self, direction: int):
+        """Basic single-step scroll (for backward compatibility)."""
+        if self._cooldown("scroll", 0.12):
+            try:
+                pyautogui.scroll(direction * 3)
+            except Exception:
+                pass
+
+    # ── Zoom mode (pinch distance) ────────────────────────────────────────────
+
+    def _enter_zoom_mode(self, landmarks):
+        """Zoom mode: distance between thumb tip and index tip controls zoom.
+        Increasing distance → zoom in (Ctrl+scroll up).
+        Decreasing distance → zoom out (Ctrl+scroll down)."""
+        if landmarks is None or len(landmarks) < 21:
+            return
+
+        thumb = landmarks[self._IDX_THUMB]
+        index = landmarks[self._IDX_TIP]
+        dist  = np.sqrt((thumb[0]-index[0])**2 + (thumb[1]-index[1])**2)
+
+        if self._mode != _Mode.ZOOM:
+            self._mode = _Mode.ZOOM
+            self._zoom_anchor = dist
+            return
+
+        if self._zoom_anchor is not None:
+            delta = dist - self._zoom_anchor
+            if abs(delta) > 0.02 and self._cooldown("zoom", 0.15):
+                direction = 1 if delta > 0 else -1
+                import ctypes
+                try:
+                    pyautogui.keyDown("ctrl")
+                    pyautogui.scroll(direction * 2)
+                    pyautogui.keyUp("ctrl")
+                except Exception:
+                    pass
+                # Update anchor for continuous zoom
+                self._zoom_anchor = dist
+
+    # ── Drag ──────────────────────────────────────────────────────────────────
+
+    def _do_drag(self, landmarks):
+        """Drag: hold fist while moving → mouseDown + cursor tracking + mouseUp on release."""
+        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+            if self._drag_active:
+                try:
+                    pyautogui.mouseUp()
+                except Exception:
+                    pass
+                self._drag_active = False
+                self._mode = _Mode.NORMAL
+            return
+
+        if not self._drag_active:
+            self._drag_active = True
+            self._mode = _Mode.DRAG
+            try:
+                pyautogui.mouseDown()
+            except Exception:
+                pass
+
+        # Move while dragging (reuse cursor mapping logic)
+        self._move_mouse(landmarks)
+
+    # ── Mode management ───────────────────────────────────────────────────────
+
+    def _exit_modes(self):
+        """Exit any active modal state when gesture returns to 'none'."""
+        if self._drag_active:
+            try:
+                pyautogui.mouseUp()
+            except Exception:
+                pass
+            self._drag_active = False
+
+        self._mode          = _Mode.NORMAL
+        self._scroll_anchor = None
+        self._zoom_anchor   = None
+
+    # ── Volume ────────────────────────────────────────────────────────────────
+
+    def _volume(self, direction: str):
+        if self._cooldown("volume", 0.35):
+            key = "volumeup" if direction == "up" else "volumedown"
+            try:
+                pyautogui.press(key)
+            except Exception:
+                pass
+
+    # ── Window / Tab ──────────────────────────────────────────────────────────
+
+    def _switch_window(self):
+        if self._cooldown("switch_window", 1.2):
+            try:
+                pyautogui.hotkey("alt", "tab")
+            except Exception:
+                pass
+
+    def _tab(self, direction: str):
+        if self._cooldown("tab", 0.45):
+            try:
+                if direction == "next":
+                    pyautogui.hotkey("ctrl", "tab")
+                else:
+                    pyautogui.hotkey("ctrl", "shift", "tab")
+            except Exception:
+                pass
+
+    # ── Cooldown helper ───────────────────────────────────────────────────────
+
+    def _cooldown(self, key: str, seconds: float) -> bool:
+        now = time.time()
+        if now - self._last.get(key, 0.0) < seconds:
+            return False
+        self._last[key] = now
+        return True

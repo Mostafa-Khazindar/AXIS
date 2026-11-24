@@ -1,0 +1,19 @@
+# AXIS — required packages
+# Install with:  pip install -r requirements.txt
+
+opencv-python>=4.8.0
+mediapipe>=0.10.0        # gesture_recognizer.task auto-downloaded on first run
+numpy>=1.24.0
+pyautogui>=0.9.54        # mouse / keyboard control
+pynput>=1.7.6            # low-level input (optional fallback)
+Pillow>=10.0.0           # frame → Tkinter PhotoImage
+scikit-learn>=1.3.0      # SVM / Random Forest gesture classifiers
+joblib>=1.3.0            # model serialisation (bundled with sklearn)
+matplotlib>=3.7.0        # confusion matrix visualisation (optional)
+
+# MediaPipe notes
+# ───────────────
+# mediapipe < 0.10.18  uses legacy mp.solutions.hands (models bundled)
+# mediapipe >= 0.10.18 uses mp.tasks.vision.GestureRecognizer
+#   → gesture_recognizer.task  (~25 MB) is downloaded to ~/.axis/
+#      on first run automatically.  No manual action needed.

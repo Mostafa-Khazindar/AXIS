@@ -1,0 +1,216 @@
+"""
+axis/gestures.py
+────────────────
+Gesture recognition with temporal smoothing, hold-to-confirm logic,
+and hybrid classification (ML model + MediaPipe + rule-based fallback).
+"""
+
+import os
+import time
+from collections import deque, Counter
+
+# ── Map MediaPipe GestureRecognizer category names → app gesture names ────────
+
+_MP_CATEGORY_MAP = {
+    "None":         None,
+    "Closed_Fist":  "fist",
+    "Open_Palm":    "open_palm",
+    "Pointing_Up":  "point",
+    "Thumb_Down":   "fist",     # Natural anatomical fallback: tucked/down thumb is treated as fist
+    "Thumb_Up":     "thumbs_up",
+    "Victory":      "peace",
+    "ILoveYou":     None,
+}
+
+
+# ── Result container ─────────────────────────────────────────────────────────
+
+class GestureResult:
+    __slots__ = ("gesture", "confidence")
+
+    def __init__(self, gesture: str, confidence: float):
+        self.gesture    = gesture
+        self.confidence = float(confidence)
+
+    def __iter__(self):
+        return iter((self.gesture, self.confidence))
+
+    def __getitem__(self, index):
+        return (self.gesture, self.confidence)[index]
+
+    def __repr__(self):
+        return f"GestureResult({self.gesture!r}, {self.confidence:.2f})"
+
+
+# ── Main recognizer ──────────────────────────────────────────────────────────
+
+class GestureRecognizer:
+    """Hybrid gesture recognizer with:
+      1. ML classifier (SVM/RF trained on landmark features) — primary
+      2. MediaPipe built-in gesture categories — secondary
+      3. Rule-based finger heuristics — fallback
+
+    Includes temporal smoothing and hold-to-confirm to prevent
+    accidental command triggering (Midas Touch effect).
+    """
+
+    def __init__(
+        self,
+        confidence_threshold: float = 0.72,
+        smoothing_frames:     int   = 5,
+        hold_frames:          int   = 4,
+        model_path:           str   = None,
+    ):
+        self.confidence_threshold = confidence_threshold
+        self.smoothing_frames     = smoothing_frames
+        self.hold_frames          = hold_frames   # frames gesture must persist before firing
+
+        self._gesture_history: deque = deque(maxlen=smoothing_frames)
+
+        # Hold-to-confirm state
+        self._pending_gesture: str   = "none"
+        self._pending_count:   int   = 0
+        self._confirmed:       str   = "none"
+
+        # ML classifier (loaded lazily)
+        self._ml_classifier = None
+        self._ml_available  = False
+        self._fallback      = None
+
+        self._init_classifiers(model_path)
+
+    # ── Classifier initialisation ─────────────────────────────────────────────
+
+    def _init_classifiers(self, model_path: str = None):
+        """Try to load the trained ML model; fall back to rule-based."""
+        if model_path is None:
+            # Default model location
+            pkg_dir     = os.path.dirname(os.path.abspath(__file__))
+            project_dir = os.path.dirname(pkg_dir)
+            model_path  = os.path.join(project_dir, "models", "gesture_model.pkl")
+
+        try:
+            from .classifier import GestureClassifierML
+            clf = GestureClassifierML()
+            if os.path.isfile(model_path):
+                clf.load_model(model_path)
+                self._ml_classifier = clf
+                self._ml_available  = True
+                print(f"[GestureRecognizer] ML model loaded: {model_path}")
+            else:
+                print(f"[GestureRecognizer] No ML model at {model_path} — using fallback")
+        except ImportError:
+            print("[GestureRecognizer] scikit-learn not available — using fallback")
+
+        # Always initialise fallback
+        try:
+            from .classifier import FallbackRuleClassifier
+            self._fallback = FallbackRuleClassifier()
+        except ImportError:
+            self._fallback = None
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    def classify(
+        self,
+        landmarks,
+        mp_gesture:    str   = None,
+        mp_confidence: float = 0.0,
+    ) -> GestureResult:
+        """Classify the current hand pose using available classifiers.
+
+        Priority order:
+          1. Trained ML classifier (if loaded)
+          2. MediaPipe built-in gesture (if available & confident)
+          3. Rule-based fallback
+        """
+        if landmarks is None or len(landmarks) < 21:
+            return self._hold_check("none", 0.0)
+
+        gesture    = "none"
+        confidence = 0.0
+
+        # ── 1. Geometric Check for Pinch & OK Sign ───────────────────────────
+        # MediaPipe built-in neural recognizer does not have pinch or ok_sign.
+        # Detecting them first via strict landmark geometry ensures they are
+        # never missed or mislabeled as a fist or point.
+        if self._fallback:
+            try:
+                geom_g, geom_c = self._fallback.classify(landmarks)
+                if geom_g in ("pinch", "ok_sign"):
+                    gesture = geom_g
+                    confidence = geom_c
+            except Exception:
+                pass
+
+        # ── 2. MediaPipe Built-in Neural Gesture Recognizer ──────────────────
+        # Google's model provides high accuracy on point, thumbs_up, fist, peace, open_palm.
+        if gesture == "none" and mp_gesture and mp_gesture in _MP_CATEGORY_MAP:
+            mapped = _MP_CATEGORY_MAP[mp_gesture]
+            if mapped and mp_confidence >= 0.60:
+                gesture    = mapped
+                confidence = float(mp_confidence)
+
+        # ── 3. Rule-Based Fallback ───────────────────────────────────────────
+        if gesture == "none" and self._fallback:
+            try:
+                fb_gesture, fb_conf = self._fallback.classify(landmarks)
+                if fb_gesture and fb_gesture != "none":
+                    gesture    = fb_gesture
+                    confidence = fb_conf
+            except Exception:
+                pass
+
+        # ── 4. ML Classifier (SVM/RF on 28 features) ─────────────────────────
+        if gesture == "none" and self._ml_available and self._ml_classifier:
+            try:
+                ml_gesture, ml_conf = self._ml_classifier.classify(landmarks)
+                if ml_gesture and ml_gesture != "none" and ml_conf >= self.confidence_threshold:
+                    gesture    = ml_gesture
+                    confidence = ml_conf
+            except Exception:
+                pass
+
+        # ── Temporal smoothing + hold-to-confirm ─────────────────────────────
+        return self._hold_check(gesture, confidence)
+
+    def reset(self):
+        """Reset all temporal state."""
+        self._gesture_history.clear()
+        self._pending_gesture = "none"
+        self._pending_count   = 0
+        self._confirmed       = "none"
+
+    # ── Temporal smoothing ────────────────────────────────────────────────────
+
+    def _smooth(self, gesture: str, confidence: float) -> tuple:
+        """Return the modal gesture over the last N frames."""
+        self._gesture_history.append(gesture)
+        smoothed = Counter(self._gesture_history).most_common(1)[0][0]
+        return smoothed, confidence
+
+    # ── Hold-to-confirm (Midas Touch prevention) ─────────────────────────────
+
+    def _hold_check(self, raw_gesture: str, confidence: float) -> GestureResult:
+        """Require a gesture to persist for `hold_frames` consecutive frames
+        before it is confirmed.  This prevents accidental triggering during
+        gesture transitions.
+
+        Once confirmed, the gesture stays confirmed until a *different*
+        gesture achieves hold_frames persistence — so brief fluctuations
+        back to 'none' don't immediately cancel a confirmed gesture.
+        """
+        # First apply smoothing
+        smoothed, conf = self._smooth(raw_gesture, confidence)
+
+        if smoothed == self._pending_gesture:
+            self._pending_count += 1
+        else:
+            self._pending_gesture = smoothed
+            self._pending_count   = 1
+
+        if self._pending_count >= self.hold_frames:
+            self._confirmed = smoothed
+
+        # Return the confirmed gesture (stable output)
+        return GestureResult(self._confirmed, conf if self._confirmed == smoothed else 0.0)

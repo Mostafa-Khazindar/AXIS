@@ -1,0 +1,43 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db
+
+# Build and packaged outputs
+build/
+dist/
+*.spec.bak
+
+# Runtime and experiment outputs
+logs/
+evaluation/results/
+evaluation/tester_logs/
+*.log
+*.jsonl
+reports/
+models/candidates/
+
+# Local datasets and backups
+data/
+*.csv
+*.bak
+*.backup
+backups/
+private/
+
+# Local environments and IDE files
+.venv/
+venv/
+env/
+.idea/
+.vscode/
+
+# Local MediaPipe assets
+*.task
+!assets/
+!assets/*.task

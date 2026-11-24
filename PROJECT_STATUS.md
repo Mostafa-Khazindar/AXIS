@@ -43,8 +43,12 @@
 
 البيئة المرجعية تستخدم scikit-learn 1.9.0، بينما ظهر تحذير توافق عند التعامل مع بيئة 1.9.1. لا يُستنتج من ذلك أن النموذج غير صالح؛ يجب إعادة اختبار التحميل والنتائج في نفس الإصدار الذي أُنشئ به النموذج قبل أي اعتماد.
 
+## Verified environment update
+
+تم توثيق بيئة Python 3.12.10 التي تم التحقق منها يدويًا في `ENVIRONMENT_VERIFIED.md`. اجتاز الفحص اليدوي `pip check` حسب إفادة المالك. لم يتم تثبيت أو إزالة أو ترقية أي حزمة.
+
 ## Reproducibility blockers
 
-- لا يوجد Python أو pip ظاهر في PATH الحالي. البيئة الشخصية `C:\Users\my906\axis-venv` موجودة، لكنها مكسورة وتشير إلى Python 3.12 غير موجود (`No Python at ...Python312\python.exe`)؛ لذلك لم تُسجل قائمة installed packages من هذه الجلسة.
-- `RUN_AXIS_LOCAL.bat` يعتمد على `%USERPROFILE%\axis-venv`، وهو مسار شخصي غير قابل لإعادة الإنتاج؛ استخدم تعليمات README مع `.venv` بدل الاعتماد عليه.
-- يلزم التحقق من ترخيص وإمكانية إعادة توزيع MediaPipe task assets قبل أي نشر خارجي.
+- تعذر على جلسة Codex السابقة فحص البيئة خارج sandbox؛ وقد استُبدلت هذه المعلومة بإفادة المالك اليدوية الموثقة في `ENVIRONMENT_VERIFIED.md`.
+- launch scripts تستخدم `.venv` محليًا أو `python` من PATH ولا تثبت dependencies تلقائيًا.
+- يلزم التحقق من ترخيص وإمكانية إعادة توزيع MediaPipe task assets؛ التفاصيل في `THIRD_PARTY_NOTICES.md`.

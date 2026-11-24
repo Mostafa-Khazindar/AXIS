@@ -28,6 +28,14 @@ python main.py
 
 For a new Windows computer: install Python 3.10/3.11, open PowerShell in this folder, create and activate `.venv`, run `python -m pip install -r requirements.txt`, then run `python main.py`. Network access may be required if MediaPipe must download `hand_landmarker.task`.
 
+## Reproducibility files
+
+- [ENVIRONMENT_VERIFIED.md](ENVIRONMENT_VERIFIED.md) records the manually verified Python 3.12.10 environment.
+- [requirements-runtime-py312.txt](requirements-runtime-py312.txt) contains verified runtime pins, but is not yet a complete lockfile because Pillow and joblib versions are missing from the evidence.
+- [requirements-development.txt](requirements-development.txt) and [requirements-build.txt](requirements-build.txt) separate evaluation and PyInstaller dependencies.
+- [MODEL_COMPATIBILITY.md](MODEL_COMPATIBILITY.md) defines the no-retrain policy for the scikit-learn 1.9.0/1.9.1 warning.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records MediaPipe attribution and the remaining asset-license clearance requirement.
+
 ### Optional CLI Commands:
 ```bash
 python main.py            # Launch full AXIS GUI (Default)

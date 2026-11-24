@@ -1,0 +1,15 @@
+# Evidence-based runtime pins for the manually verified Python 3.12 environment.
+# This is not a complete lockfile until Pillow and joblib exact versions are recorded.
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-python==4.11.0.86
+pyautogui==0.9.54
+pynput==1.8.2
+scikit-learn==1.9.1
+
+# Exact versions still required before calling this file fully reproducible:
+# Pillow (imported by axis/interface.py)
+# joblib (declared by requirements.txt; not directly imported by current source)
+
+# Do not add opencv-contrib-python here: it provides the same cv2 namespace as
+# opencv-python and is tracked separately in ENVIRONMENT_VERIFIED.md.

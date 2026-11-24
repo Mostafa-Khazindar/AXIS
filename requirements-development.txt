@@ -1,0 +1,4 @@
+# Development/evaluation dependencies, separated from runtime dependencies.
+matplotlib==3.11.2
+
+# Optional future test tooling may be added only after approval and verification.

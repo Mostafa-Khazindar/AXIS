@@ -8,10 +8,11 @@
 
 ## Reproducibility
 
-- `RUN_AXIS_LOCAL.bat` contains the personal `%USERPROFILE%\axis-venv` convention. Use the PowerShell `.venv` setup in README.
-- Python/pip were not available in PATH during baseline finalization, so exact installed package versions could not be captured here.
+- Exact `pip freeze` output was not captured in the repository; the verified package list is recorded in `ENVIRONMENT_VERIFIED.md` from the owner's manual check.
+- Python 3.12.10 is manually verified; Python 3.10/3.11 remain unverified compatibility targets.
 - A scikit-learn 1.9.0 versus 1.9.1 model compatibility warning is documented. Do not replace or retrain the model as a workaround.
 - `hand_landmarker.task` is downloaded by the existing tracker when absent; network access and asset redistribution rights must be verified on a new Windows computer.
+- The two OpenCV distributions are both present in the verified environment; keep them unchanged for now, but use only `opencv-python` in a future clean runtime environment unless a contrib API is required.
 
 ## Data and model
 

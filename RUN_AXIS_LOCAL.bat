@@ -1,24 +1,18 @@
 @echo off
 setlocal
-
 cd /d "%~dp0"
-
-set "PYTHON_EXE=%USERPROFILE%\axis-venv\Scripts\python.exe"
-
-if not exist "%PYTHON_EXE%" (
-    echo ERROR: AXIS Python environment was not found:
-    echo %PYTHON_EXE%
-    echo.
+set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
+if not exist "%PYTHON_EXE%" set "PYTHON_EXE=python"
+"%PYTHON_EXE%" --version >nul 2>&1
+if errorlevel 1 (
+    echo ERROR: Python was not found. Create .venv using the PowerShell setup in README.md.
     pause
     exit /b 1
 )
-
 "%PYTHON_EXE%" "%~dp0main.py"
-
 if errorlevel 1 (
-    ech o.
-    echo ERROR: AXIS exited with an error.
+    echo ERROR: AXIS exited with an error. No packages were installed automatically.
     pause
+    exit /b 1
 )
-
 endlocal

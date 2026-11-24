@@ -2,7 +2,7 @@
 
 ## Before handover
 
-- [ ] Confirm current directory is `C:\Users\my906\AXIS_Shared_Baseline`.
+- [ ] Confirm current directory is the selected `AXIS_Shared_Baseline` workspace.
 - [ ] Confirm the original OneDrive project was not modified.
 - [ ] Confirm branch, clean status, staged file list, and commit hash.
 - [ ] Confirm no participant CSV, raw image/video, logs, cache, venv, backup, or build is staged.

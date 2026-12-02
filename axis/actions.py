@@ -16,6 +16,7 @@ import threading
 import numpy as np
 
 from .kalman import KalmanFilter2D
+from .diagnostics import emit as emit_diagnostic
 
 try:
     import pyautogui
@@ -55,9 +56,13 @@ class ActionExecutor:
     # Centre fraction of camera frame that maps to full screen
     _ACTIVE_REGION = 0.60
 
-    def __init__(self, smoothing: float = 0.35, click_cooldown: float = 0.5):
+    _SMOOTHING_MODES = {"kalman_ema", "adaptive_ema"}
+
+    def __init__(self, smoothing: float = 0.35, click_cooldown: float = 0.5,
+                 smoothing_mode: str = "kalman_ema"):
         self.smoothing      = float(np.clip(smoothing, 0.0, 0.95))
         self.click_cooldown = float(click_cooldown)
+        self.smoothing_mode = self._normalise_smoothing_mode(smoothing_mode)
         self.enabled        = False
 
         # Active region bounds in normalised camera coords [0,1]
@@ -97,6 +102,7 @@ class ActionExecutor:
         self.mirror         = True
         self._prev_smooth_x = None
         self._prev_smooth_y = None
+        self._diagnostic_frame_id = None
 
         self._lock = threading.Lock()
 
@@ -107,8 +113,30 @@ class ActionExecutor:
         """Current modal state for HUD display."""
         return self._mode
 
+    def set_diagnostic_frame(self, frame_id) -> None:
+        """Attach the current tracker frame to optional diagnostic records."""
+        self._diagnostic_frame_id = frame_id
+
+    @classmethod
+    def _normalise_smoothing_mode(cls, mode: str) -> str:
+        mode = str(mode or "kalman_ema").strip().lower()
+        return mode if mode in cls._SMOOTHING_MODES else "kalman_ema"
+
+    def _reset_cursor_filter(self) -> None:
+        """Discard internal trajectory state without moving the OS cursor."""
+        self._kalman_initialised = False
+        self._prev_smooth_x = None
+        self._prev_smooth_y = None
+
     def execute(self, action: str, landmarks=None) -> None:
         """Execute the mapped action for the current gesture."""
+        emit_diagnostic(
+            "action_dispatch",
+            frame_id=self._diagnostic_frame_id,
+            action=action,
+            enabled=self.enabled,
+            landmarks_present=landmarks is not None,
+        )
         if not self.enabled or not _HAS_PYAUTOGUI:
             return
         if not action or action == "none":
@@ -187,8 +215,14 @@ class ActionExecutor:
             except Exception:
                 pass
 
-    def update_settings(self, smoothing: float = None, click_cooldown: float = None):
+    def update_settings(self, smoothing: float = None, click_cooldown: float = None,
+                        smoothing_mode: str = None):
         with self._lock:
+            if smoothing_mode is not None:
+                mode = self._normalise_smoothing_mode(smoothing_mode)
+                if mode != self.smoothing_mode:
+                    self.smoothing_mode = mode
+                    self._reset_cursor_filter()
             if smoothing is not None:
                 self.smoothing = float(np.clip(smoothing, 0.0, 0.95))
                 # Dynamically tune Kalman measurement noise with smoothing slider
@@ -226,29 +260,48 @@ class ActionExecutor:
         raw_x = float(np.clip(raw_x, m, self._screen_w  - m))
         raw_y = float(np.clip(raw_y, m, self._screen_h - m))
 
-        # Kalman filter: predict then update
-        if not self._kalman_initialised:
-            self._kalman.reset(raw_x, raw_y)
-            self._kalman_initialised = True
-            self._prev_smooth_x = raw_x
-            self._prev_smooth_y = raw_y
+        if self.smoothing_mode == "adaptive_ema":
+            # Experimental comparison mode: use raw screen coordinates as the
+            # EMA input, bypassing Kalman prediction and velocity carry-over.
+            kx = ky = None
+            filter_x, filter_y = raw_x, raw_y
+        else:
+            # Original Kalman + EMA pipeline.
+            if not self._kalman_initialised:
+                self._kalman.reset(raw_x, raw_y)
+                self._kalman_initialised = True
+                self._prev_smooth_x = raw_x
+                self._prev_smooth_y = raw_y
 
-        self._kalman.predict()
-        kx, ky = self._kalman.update(raw_x, raw_y)
+            self._kalman.predict()
+            kx, ky = self._kalman.update(raw_x, raw_y)
+            filter_x, filter_y = kx, ky
+
+        if not self._kalman_initialised:
+            self._kalman_initialised = True
+            self._prev_smooth_x = filter_x
+            self._prev_smooth_y = filter_y
 
         # Adaptive speed-based EMA smoothing on top of Kalman:
         if self._prev_smooth_x is None:
-            self._prev_smooth_x = kx
-            self._prev_smooth_y = ky
+            self._prev_smooth_x = filter_x
+            self._prev_smooth_y = filter_y
 
-        dist = np.hypot(kx - self._prev_smooth_x, ky - self._prev_smooth_y)
+        dist = np.hypot(filter_x - self._prev_smooth_x,
+                        filter_y - self._prev_smooth_y)
         # Slower motion -> high smoothing to eliminate micro-jitter for precise clicking
         # Faster motion -> responsive cursor tracking without lag
         speed_factor = float(np.clip(dist / 60.0, 0.0, 1.0))
         alpha = 0.25 + 0.60 * speed_factor
+        if self.smoothing_mode == "adaptive_ema":
+            # At the existing default (0.35), preserve the original EMA
+            # coefficients. Other slider values remain meaningful without
+            # changing the initial comparison parameters.
+            alpha *= 1.0 + (0.35 - self.smoothing) * 0.5
+            alpha = float(np.clip(alpha, 0.05, 0.95))
 
-        smooth_x = self._prev_smooth_x + alpha * (kx - self._prev_smooth_x)
-        smooth_y = self._prev_smooth_y + alpha * (ky - self._prev_smooth_y)
+        smooth_x = self._prev_smooth_x + alpha * (filter_x - self._prev_smooth_x)
+        smooth_y = self._prev_smooth_y + alpha * (filter_y - self._prev_smooth_y)
         self._prev_smooth_x = smooth_x
         self._prev_smooth_y = smooth_y
 
@@ -256,14 +309,42 @@ class ActionExecutor:
         final_y = int(np.clip(smooth_y, m, self._screen_h - m))
 
         # Dead-zone check
+        current = None
         try:
             current = pyautogui.position()
             dx_norm = abs(final_x - current[0]) / self._screen_w
             dy_norm = abs(final_y - current[1]) / self._screen_h
             if dx_norm < self._dead_zone and dy_norm < self._dead_zone:
+                emit_diagnostic(
+                    "cursor_movement",
+                    frame_id=self._diagnostic_frame_id,
+                    index_tip=tuple(float(value) for value in tip),
+                    raw_target=(raw_x, raw_y),
+                    kalman_output=None if self.smoothing_mode == "adaptive_ema" else (kx, ky),
+                    smoothing_mode=self.smoothing_mode,
+                    ema_output=(smooth_x, smooth_y),
+                    final_target=(final_x, final_y),
+                    cursor_before=current,
+                    cursor_after=current,
+                    moved=False,
+                )
                 return
 
             pyautogui.moveTo(final_x, final_y, duration=0)
+            after = pyautogui.position()
+            emit_diagnostic(
+                "cursor_movement",
+                frame_id=self._diagnostic_frame_id,
+                index_tip=tuple(float(value) for value in tip),
+                raw_target=(raw_x, raw_y),
+                kalman_output=None if self.smoothing_mode == "adaptive_ema" else (kx, ky),
+                smoothing_mode=self.smoothing_mode,
+                ema_output=(smooth_x, smooth_y),
+                final_target=(final_x, final_y),
+                cursor_before=current,
+                cursor_after=after,
+                moved=True,
+            )
         except pyautogui.FailSafeException:
             self._disable_after_failsafe()
         except Exception:
@@ -285,10 +366,38 @@ class ActionExecutor:
         if self._cooldown("click", self.click_cooldown):
             try:
                 pyautogui.click(button=button)
+                emit_diagnostic(
+                    "click_execution",
+                    frame_id=self._diagnostic_frame_id,
+                    button=button,
+                    executed=True,
+                )
             except pyautogui.FailSafeException:
+                emit_diagnostic(
+                    "click_execution",
+                    frame_id=self._diagnostic_frame_id,
+                    button=button,
+                    executed=False,
+                    reason="failsafe",
+                )
                 self._disable_after_failsafe()
             except Exception:
+                emit_diagnostic(
+                    "click_execution",
+                    frame_id=self._diagnostic_frame_id,
+                    button=button,
+                    executed=False,
+                    reason="exception",
+                )
                 pass
+        else:
+            emit_diagnostic(
+                "click_execution",
+                frame_id=self._diagnostic_frame_id,
+                button=button,
+                executed=False,
+                reason="cooldown",
+            )
 
     def _double_click(self):
         if self._cooldown("click", self.click_cooldown):

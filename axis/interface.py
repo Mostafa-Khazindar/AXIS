@@ -74,6 +74,7 @@ class ConfigurationManager:
         "gesture_confidence_threshold": 0.72,
         "mouse_control_enabled":      True,
         "mouse_smoothing":            0.35,
+        "cursor_smoothing_mode":      "kalman_ema",
         "click_cooldown":             0.50,
         "hold_frames":                4,
         "brightness":                 0,
@@ -172,7 +173,14 @@ class UserInterface:
         # Runtime state
         self.is_tracking = False
         self.tracker     = None
-        self.executor    = ActionExecutor() if _HAS_EXECUTOR else None
+        self.executor    = (
+            ActionExecutor(
+                smoothing=self.config.get("mouse_smoothing", 0.35),
+                click_cooldown=self.config.get("click_cooldown", 0.50),
+                smoothing_mode=self.config.get("cursor_smoothing_mode", "kalman_ema"),
+            )
+            if _HAS_EXECUTOR else None
+        )
         # Action dispatch is keyed to the tracker instance and its monotonically
         # increasing frame id.  This is intentionally separate from rendering:
         # the UI may poll faster than the camera produces new frames.
@@ -440,6 +448,11 @@ class UserInterface:
             .pack(anchor="w", padx=16, pady=(0, 4))
 
         self._smoothing  = self._slider(parent, "Smoothing (0=fast, 1=slow)", "mouse_smoothing",  0.0, 0.95)
+        self._smoothing_mode = tk.StringVar(value=self.config.get("cursor_smoothing_mode", "kalman_ema"))
+        tk.Label(parent, text="Cursor filter", bg=_BG2, fg=_DIM, font=(_MONO, 9)).pack(anchor="w", padx=16)
+        ttk.Combobox(parent, textvariable=self._smoothing_mode,
+                     values=("kalman_ema", "adaptive_ema"), state="readonly")\
+            .pack(fill=tk.X, padx=16, pady=(0, 6))
         self._click_cd   = self._slider(parent, "Click cooldown (s)",         "click_cooldown",   0.1, 2.0)
 
         # ── Display ───────────────────────────────────────────────────────────
@@ -475,6 +488,7 @@ class UserInterface:
         self.config.set("hold_frames",                int(round(self._hold_frames.get())))
         self.config.set("mouse_control_enabled",      self._mouse_en.get())
         self.config.set("mouse_smoothing",            round(self._smoothing.get(), 2))
+        self.config.set("cursor_smoothing_mode",      self._smoothing_mode.get())
         self.config.set("click_cooldown",             round(self._click_cd.get(),  2))
         self.config.set("show_landmarks",             self._show_lm.get())
         self.config.set("show_fps",                   self._show_fps.get())
@@ -490,6 +504,7 @@ class UserInterface:
             self.executor.update_settings(
                 smoothing      = self._smoothing.get(),
                 click_cooldown = self._click_cd.get(),
+                smoothing_mode = self._smoothing_mode.get(),
             )
         messagebox.showinfo("Settings", "Settings applied.")
 
@@ -571,7 +586,21 @@ class UserInterface:
         self.tracker.contrast          = self.config.get("contrast", 1.0)
 
         tracker = self.tracker
-        frame, gesture, confidence, fps, latency, landmarks = tracker.get_results()
+        get_snapshot = getattr(tracker, "get_snapshot", None)
+        if callable(get_snapshot):
+            snapshot = get_snapshot()
+            frame = snapshot["frame"]
+            gesture = snapshot["gesture"]
+            confidence = snapshot["confidence"]
+            raw_gesture = snapshot["raw_gesture"]
+            fps = snapshot["fps"]
+            latency = snapshot["latency"]
+            landmarks = snapshot["landmarks"]
+            frame_id = snapshot["frame_id"]
+        else:
+            frame, gesture, confidence, fps, latency, landmarks = tracker.get_results()
+            raw_gesture = gesture
+            frame_id = getattr(tracker, "frame_id", -1)
 
         # Keep the UI state synchronized if the executor disabled itself (for
         # example after pyautogui's emergency fail-safe was triggered).
@@ -579,7 +608,8 @@ class UserInterface:
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
             self._click_armed = False
 
-        frame_id = getattr(tracker, "frame_id", -1)
+        if self.executor and hasattr(self.executor, "set_diagnostic_frame"):
+            self.executor.set_diagnostic_frame(frame_id)
         tracker_changed = tracker is not self._last_action_tracker
         new_action_frame = (
             not tracker_changed
@@ -604,6 +634,7 @@ class UserInterface:
             self.latency_ms         = latency
 
             action_val = self.mappings.get(gesture, "none")
+            raw_action_val = self.mappings.get(raw_gesture, "none")
             try:
                 self.current_action = ActionType(action_val)
             except ValueError:
@@ -622,8 +653,12 @@ class UserInterface:
                     self.executor.execute("none", None)
                 elif new_action_frame:
                     if action_val == ActionType.MOVE_MOUSE.value:
-                        self._click_armed = True
-                        self.executor.execute(action_val, landmarks)
+                        # Do not feed closing-hand landmarks into the cursor
+                        # filters while the confirmed movement gesture is
+                        # being replaced by a non-movement raw gesture.
+                        if raw_action_val == ActionType.MOVE_MOUSE.value:
+                            self._click_armed = True
+                            self.executor.execute(action_val, landmarks)
                     elif click_action:
                         if self._click_armed:
                             self.executor.execute(action_val, landmarks)

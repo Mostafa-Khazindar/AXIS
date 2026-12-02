@@ -8,6 +8,7 @@
   "gesture_confidence_threshold": 0.72,
   "mouse_control_enabled": true,
   "mouse_smoothing": 0.35,
+  "cursor_smoothing_mode": "adaptive_ema",
   "click_cooldown": 0.5,
   "hold_frames": 4,
   "brightness": 0,

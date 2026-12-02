@@ -9,6 +9,8 @@ import os
 import time
 from collections import deque, Counter
 
+from .diagnostics import emit as emit_diagnostic
+
 # ── Map MediaPipe GestureRecognizer category names → app gesture names ────────
 
 _MP_CATEGORY_MAP = {
@@ -26,11 +28,20 @@ _MP_CATEGORY_MAP = {
 # ── Result container ─────────────────────────────────────────────────────────
 
 class GestureResult:
-    __slots__ = ("gesture", "confidence")
+    __slots__ = (
+        "gesture", "confidence", "raw_gesture", "smoothed_gesture",
+        "pending_gesture", "pending_count",
+    )
 
-    def __init__(self, gesture: str, confidence: float):
+    def __init__(self, gesture: str, confidence: float,
+                 raw_gesture: str = None, smoothed_gesture: str = None,
+                 pending_gesture: str = None, pending_count: int = 0):
         self.gesture    = gesture
         self.confidence = float(confidence)
+        self.raw_gesture = raw_gesture
+        self.smoothed_gesture = smoothed_gesture
+        self.pending_gesture = pending_gesture
+        self.pending_count = pending_count
 
     def __iter__(self):
         return iter((self.gesture, self.confidence))
@@ -116,6 +127,7 @@ class GestureRecognizer:
         landmarks,
         mp_gesture:    str   = None,
         mp_confidence: float = 0.0,
+        frame_id:      int   = None,
     ) -> GestureResult:
         """Classify the current hand pose using available classifiers.
 
@@ -125,7 +137,7 @@ class GestureRecognizer:
           3. Rule-based fallback
         """
         if landmarks is None or len(landmarks) < 21:
-            return self._hold_check("none", 0.0)
+            return self._hold_check("none", 0.0, frame_id)
 
         gesture    = "none"
         confidence = 0.0
@@ -172,7 +184,7 @@ class GestureRecognizer:
                 pass
 
         # ── Temporal smoothing + hold-to-confirm ─────────────────────────────
-        return self._hold_check(gesture, confidence)
+        return self._hold_check(gesture, confidence, frame_id)
 
     def reset(self):
         """Reset all temporal state."""
@@ -191,7 +203,8 @@ class GestureRecognizer:
 
     # ── Hold-to-confirm (Midas Touch prevention) ─────────────────────────────
 
-    def _hold_check(self, raw_gesture: str, confidence: float) -> GestureResult:
+    def _hold_check(self, raw_gesture: str, confidence: float,
+                    frame_id: int = None) -> GestureResult:
         """Require a gesture to persist for `hold_frames` consecutive frames
         before it is confirmed.  This prevents accidental triggering during
         gesture transitions.
@@ -213,4 +226,23 @@ class GestureRecognizer:
             self._confirmed = smoothed
 
         # Return the confirmed gesture (stable output)
-        return GestureResult(self._confirmed, conf if self._confirmed == smoothed else 0.0)
+        result_confidence = conf if self._confirmed == smoothed else 0.0
+        emit_diagnostic(
+            "gesture_state",
+            frame_id=frame_id,
+            raw_gesture=raw_gesture,
+            raw_confidence=confidence,
+            smoothed_gesture=smoothed,
+            pending_gesture=self._pending_gesture,
+            pending_count=self._pending_count,
+            confirmed_gesture=self._confirmed,
+            output_confidence=result_confidence,
+        )
+        return GestureResult(
+            self._confirmed,
+            result_confidence,
+            raw_gesture=raw_gesture,
+            smoothed_gesture=smoothed,
+            pending_gesture=self._pending_gesture,
+            pending_count=self._pending_count,
+        )

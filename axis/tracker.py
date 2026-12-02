@@ -7,6 +7,7 @@ import time
 from collections import deque
 
 from .gestures import GestureRecognizer
+from .diagnostics import emit as emit_diagnostic
 
 # ── MediaPipe capability detection ──────────────────────────────────────────
 
@@ -175,6 +176,11 @@ class HandTracker:
         self._frame      = None
         self._gesture    = "none"
         self._confidence = 0.0
+        self._raw_gesture = "none"
+        self._raw_confidence = 0.0
+        self._smoothed_gesture = "none"
+        self._pending_gesture = "none"
+        self._pending_count = 0
         self._fps        = 0.0
         self._latency    = 0.0
         self._landmarks  = None   # list of (x,y,z) or None
@@ -242,6 +248,26 @@ class HandTracker:
             frame = self._frame.copy() if (copy_frame and self._frame is not None) else self._frame
             lm    = list(self._landmarks) if self._landmarks is not None else None
             return frame, self._gesture, self._confidence, self._fps, self._latency, lm
+
+    def get_snapshot(self, copy_frame: bool = False) -> dict:
+        """Return one atomic tracker result, including raw gesture state."""
+        with self._lock:
+            frame = self._frame.copy() if (copy_frame and self._frame is not None) else self._frame
+            landmarks = list(self._landmarks) if self._landmarks is not None else None
+            return {
+                "frame": frame,
+                "gesture": self._gesture,
+                "confidence": self._confidence,
+                "raw_gesture": self._raw_gesture,
+                "raw_confidence": self._raw_confidence,
+                "smoothed_gesture": self._smoothed_gesture,
+                "pending_gesture": self._pending_gesture,
+                "pending_count": self._pending_count,
+                "fps": self._fps,
+                "latency": self._latency,
+                "landmarks": landmarks,
+                "frame_id": self._frame_id,
+            }
 
     @property
     def frame_id(self) -> int:
@@ -376,10 +402,35 @@ class HandTracker:
             # ── Gesture classification ────────────────────────────────────────
             gesture    = "none"
             confidence = 0.0
+            raw_gesture = "none"
+            raw_confidence = 0.0
+            smoothed_gesture = "none"
+            pending_gesture = "none"
+            pending_count = 0
+            diagnostic_frame_id = self._frame_id + 1
             if detected and landmarks:
-                res        = self._recognizer.classify(landmarks, mp_gesture, mp_conf)
+                res        = self._recognizer.classify(
+                    landmarks, mp_gesture, mp_conf, frame_id=diagnostic_frame_id
+                )
                 gesture    = res.gesture
                 confidence = res.confidence
+                raw_gesture = res.raw_gesture or "none"
+                raw_confidence = float(mp_conf)
+                smoothed_gesture = res.smoothed_gesture or "none"
+                pending_gesture = res.pending_gesture or "none"
+                pending_count = res.pending_count
+
+            emit_diagnostic(
+                "tracker_frame",
+                frame_id=diagnostic_frame_id,
+                mp_gesture=mp_gesture,
+                mp_confidence=mp_conf,
+                output_gesture=gesture,
+                output_confidence=confidence,
+                index_tip=(landmarks[8] if landmarks and len(landmarks) > 8 else None),
+                wrist=(landmarks[0] if landmarks else None),
+                landmarks_present=bool(landmarks),
+            )
 
             # Performance & FPS tracking
             now = time.perf_counter()
@@ -398,6 +449,11 @@ class HandTracker:
                 self._frame      = frame
                 self._gesture    = gesture
                 self._confidence = confidence
+                self._raw_gesture = raw_gesture
+                self._raw_confidence = raw_confidence
+                self._smoothed_gesture = smoothed_gesture
+                self._pending_gesture = pending_gesture
+                self._pending_count = pending_count
                 self._fps        = fps
                 self._latency    = latency
                 self._landmarks  = landmarks

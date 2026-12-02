@@ -33,6 +33,8 @@ try:
 except ImportError:
     _HAS_LOGGER = False
 
+from .diagnostics import emit as emit_diagnostic
+
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -190,6 +192,9 @@ class UserInterface:
         # is owned by the UI because it already receives confirmed gestures,
         # mappings, frame gating, and lifecycle transitions.
         self._click_armed = False
+        self._closing_intent_latched = False
+        self._closing_intent_streak = 0
+        self._closing_intent_release_streak = 0
 
         self.current_gesture     = GestureType.NONE   # latest detection — drives the action
         self.current_confidence  = 0.0
@@ -547,6 +552,7 @@ class UserInterface:
         self._last_action_frame_id = None
         self._last_rendered_fid    = -1
         self._click_armed          = False
+        self._reset_closing_intent()
 
         self._stop_idle()
         self.is_tracking = True
@@ -565,12 +571,97 @@ class UserInterface:
         self._last_action_tracker  = None
         self._last_action_frame_id = None
         self._click_armed          = False
+        self._reset_closing_intent()
         self.start_btn.configure(text="○  TRACK", fg=_DIM)
         self.status_dot.configure(fg=_DIM)
         self._reset_status()
         self._show_placeholder()
 
     # ── Live update loop ──────────────────────────────────────────────────────
+
+    _CLOSING_CURL_THRESHOLD = 0.65  # radians; initial experimental value
+    _CLOSING_MIN_FINGERS = 2
+    _CLOSING_RELEASE_THRESHOLD = 0.40  # radians; initial experimental value
+    _CLOSING_RELEASE_MAX_FINGERS = 1
+    _CLOSING_RELEASE_FRAMES = 2
+
+    @staticmethod
+    def _finger_curl_angles(landmarks):
+        """Return non-thumb MCP-PIP-TIP curl angles, or None if invalid."""
+        if landmarks is None or len(landmarks) != 21:
+            return None
+
+        angles = []
+        # MediaPipe finger triplets: index, middle, ring, pinky.
+        for mcp, pip, tip in ((5, 6, 8), (9, 10, 12),
+                              (13, 14, 16), (17, 18, 20)):
+            try:
+                v1 = np.asarray(landmarks[pip], dtype=float) - np.asarray(landmarks[mcp], dtype=float)
+                v2 = np.asarray(landmarks[tip], dtype=float) - np.asarray(landmarks[pip], dtype=float)
+                norm1 = float(np.linalg.norm(v1))
+                norm2 = float(np.linalg.norm(v2))
+                if norm1 <= 1e-9 or norm2 <= 1e-9:
+                    return None
+                cosine = float(np.clip(np.dot(v1, v2) / (norm1 * norm2), -1.0, 1.0))
+                angle = math.acos(cosine)
+                if not math.isfinite(angle):
+                    return None
+                angles.append(angle)
+            except (TypeError, ValueError, IndexError):
+                return None
+        return tuple(angles)
+
+    def _reset_closing_intent(self):
+        self._closing_intent_latched = False
+        self._closing_intent_streak = 0
+        self._closing_intent_release_streak = 0
+
+    def _update_closing_intent(self, landmarks):
+        """Update early closing state using translation-invariant finger angles."""
+        if not hasattr(self, "_closing_intent_latched"):
+            self._reset_closing_intent()
+        angles = self._finger_curl_angles(landmarks)
+        if angles is None:
+            return False, None, "invalid_geometry"
+
+        curled = sum(angle >= self._CLOSING_CURL_THRESHOLD for angle in angles)
+        sufficient_evidence = (
+            angles[0] >= self._CLOSING_CURL_THRESHOLD
+            and curled >= self._CLOSING_MIN_FINGERS
+        )
+        relaxed_fingers = sum(
+            angle >= self._CLOSING_RELEASE_THRESHOLD for angle in angles
+        )
+        release_evidence = (
+            angles[0] < self._CLOSING_RELEASE_THRESHOLD
+            and relaxed_fingers <= self._CLOSING_RELEASE_MAX_FINGERS
+        )
+        if sufficient_evidence:
+            self._closing_intent_streak = getattr(self, "_closing_intent_streak", 0) + 1
+            self._closing_intent_release_streak = 0
+            self._closing_intent_latched = True
+            reason = "closing_curl_detected"
+        elif getattr(self, "_closing_intent_latched", False):
+            self._closing_intent_streak = 0
+            if release_evidence:
+                self._closing_intent_release_streak += 1
+            else:
+                self._closing_intent_release_streak = 0
+            if self._closing_intent_release_streak >= self._CLOSING_RELEASE_FRAMES:
+                self._closing_intent_latched = False
+                self._closing_intent_release_streak = 0
+                reason = "closing_curl_released"
+            else:
+                reason = (
+                    "closing_curl_hysteresis"
+                    if release_evidence else "closing_curl_retained"
+                )
+        else:
+            self._closing_intent_streak = 0
+            self._closing_intent_release_streak = 0
+            reason = "no_closing_curl"
+
+        return self._closing_intent_latched, angles, reason
 
     def _update_live(self):
         if not self.is_tracking or not self.tracker:
@@ -607,6 +698,7 @@ class UserInterface:
         if self.executor and not self.executor.enabled:
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
             self._click_armed = False
+            self._reset_closing_intent()
 
         if self.executor and hasattr(self.executor, "set_diagnostic_frame"):
             self.executor.set_diagnostic_frame(frame_id)
@@ -621,6 +713,7 @@ class UserInterface:
             self._last_action_tracker  = tracker
             self._last_action_frame_id = None
             self._click_armed = False
+            self._reset_closing_intent()
             new_action_frame = isinstance(frame_id, int) and frame_id >= 0
 
         if frame is not None:
@@ -661,8 +754,47 @@ class UserInterface:
             if self.executor and self.executor.enabled:
                 if landmarks is None or gesture == "none":
                     self._click_armed = False
+                    self._reset_closing_intent()
                     self.executor.execute("none", None)
                 elif new_action_frame:
+                    if discrete_action:
+                        cooldown_eligible = None
+                        if click_action:
+                            try:
+                                last_click = self.executor._last.get("click", 0.0)
+                                cooldown_eligible = (
+                                    time.time() - float(last_click)
+                                    >= float(self.executor.click_cooldown)
+                                )
+                            except (AttributeError, TypeError, ValueError):
+                                cooldown_eligible = None
+
+                        if not discrete_confidence_valid:
+                            rejection_reason = "invalid_confidence"
+                        elif not discrete_mapping_agrees:
+                            rejection_reason = "mapping_mismatch"
+                        elif click_action and not self._click_armed:
+                            rejection_reason = "not_armed"
+                        elif click_action and cooldown_eligible is False:
+                            rejection_reason = "cooldown"
+                        else:
+                            rejection_reason = "eligible"
+
+                        emit_diagnostic(
+                            "discrete_action_decision",
+                            frame_id=frame_id,
+                            gesture=gesture,
+                            raw_gesture=raw_gesture,
+                            action=action_val,
+                            confidence=confidence,
+                            click_armed=bool(self._click_armed),
+                            mapping_agrees=discrete_mapping_agrees,
+                            cooldown_eligible=cooldown_eligible,
+                            executor_enabled=bool(self.executor.enabled),
+                            frame_fresh=True,
+                            rejection_reason=rejection_reason,
+                        )
+
                     if discrete_action and (
                         not discrete_confidence_valid
                         or not discrete_mapping_agrees
@@ -676,9 +808,26 @@ class UserInterface:
                         # Do not feed closing-hand landmarks into the cursor
                         # filters while the confirmed movement gesture is
                         # being replaced by a non-movement raw gesture.
+                        closing_intent, curl_angles, intent_reason = \
+                            self._update_closing_intent(landmarks)
+                        suppressed = bool(
+                            closing_intent
+                            or raw_action_val != ActionType.MOVE_MOUSE.value
+                        )
+                        if not closing_intent and raw_action_val != ActionType.MOVE_MOUSE.value:
+                            intent_reason = "raw_mapping_mismatch"
+                        emit_diagnostic(
+                            "closing_intent",
+                            frame_id=frame_id,
+                            curl_angles=curl_angles,
+                            latched=closing_intent,
+                            suppressed=suppressed,
+                            reason=intent_reason,
+                        )
                         if raw_action_val == ActionType.MOVE_MOUSE.value:
-                            self._click_armed = True
-                            self.executor.execute(action_val, landmarks)
+                            if not closing_intent:
+                                self._click_armed = True
+                                self.executor.execute(action_val, landmarks)
                     elif click_action:
                         if self._click_armed:
                             self.executor.execute(action_val, landmarks)
@@ -690,6 +839,7 @@ class UserInterface:
                     self._last_action_frame_id = frame_id
                     if not self.executor.enabled:
                         self._click_armed = False
+                        self._reset_closing_intent()
 
             # Log frame data if session recording is active
             if self._logging and self._logger:
@@ -732,6 +882,7 @@ class UserInterface:
         if self.executor.enabled:
             self.executor.enabled = False
             self._click_armed = False
+            self._reset_closing_intent()
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
         else:
             ok = messagebox.askokcancel(
@@ -744,6 +895,7 @@ class UserInterface:
             if ok:
                 self.executor.enabled      = True
                 self._click_armed          = False
+                self._reset_closing_intent()
                 self.executor.smoothing    = self._smoothing.get()
                 self.executor.click_cooldown = self._click_cd.get()
                 self.actions_btn.configure(text="●  ACTIONS", fg=_WARN)

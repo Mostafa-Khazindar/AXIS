@@ -136,7 +136,7 @@ class FallbackRuleClassifier:
 
     @staticmethod
     def _is_finger_up(landmarks: List[Tuple[float, float, float]],
-                      tip_idx: int, pip_idx: int, wrist_idx: int) -> bool:
+                    tip_idx: int, pip_idx: int, wrist_idx: int) -> bool:
         """Check whether a *non-thumb* finger is extended.
 
         Compares the 3-D distance from fingertip-to-wrist against the

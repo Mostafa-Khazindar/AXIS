@@ -228,6 +228,13 @@ def _make_row(
         *[f"{float(value):.8f}" for value in classifier_features],
     ]
 
+def _read_key() -> int:
+    key = cv2.waitKey(1) & 0xFF
+
+    if ord("A") <= key <= ord("Z"):
+        key += 32
+
+    return key
 
 def _write_controls() -> None:
     print(
@@ -321,7 +328,7 @@ def main() -> int:
                 copy_frame=True
             )
             if frame is None:
-                key = cv2.waitKey(1) & 0xFF
+                key = _read_key()
                 if key in (ord("q"), 27):
                     break
                 continue
@@ -377,7 +384,7 @@ def main() -> int:
             )
             cv2.imshow(window_name, display)
 
-            key = cv2.waitKey(1) & 0xFF
+            key = _read_key()
             if key in (ord("q"), 27):
                 break
             if key == ord("s"):

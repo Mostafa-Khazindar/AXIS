@@ -5,12 +5,12 @@ Tester & Participant Experiment Logging Suite for HCI User Studies.
 
 Implements the experimental protocol described in the HCI Project Report:
   • Within-subject counterbalanced design (Gesture vs Mouse)
-  • Standardized tasks: Pointing, Target Selection, Document Scrolling, Window Switching
+  • Guided tasks: Pointing, Target Clicking, Document Scrolling, Drag and Drop; manual Window Switching
   • Real-time kinematic metrics:
       - Task Completion Time (TCT in seconds)
       - Trajectory Path Length (pixels)
       - Straight-Line Distance & Path Efficiency Ratio (Actual / Straight)
-      - Cursor Jitter / Tremor Index (acceleration variance)
+      - Cursor speed-change proxy (mean absolute successive speed difference)
       - Error counts (tester-flagged missteps or missed targets)
   • Central study summary CSV for ANOVA / SPSS / Python statistical analysis
   • Direct integration with the System Usability Scale (SUS) questionnaire
@@ -22,6 +22,8 @@ import json
 import time
 import math
 import datetime
+import re
+import uuid
 import threading
 import numpy as np
 from dataclasses import dataclass, field
@@ -63,13 +65,17 @@ class TrialMetrics:
     duration_sec: float = 0.0
     path_length_px: float = 0.0
     straight_line_px: float = 0.0
-    path_efficiency_ratio: float = 1.0
+    path_efficiency_ratio: Optional[float] = None
     mean_speed_px_s: float = 0.0
     jitter_index: float = 0.0
     error_count: int = 0
     sample_count: int = 0
     dominant_gesture: str = "none"
     timestamp: str = ""
+    outcome: str = "completed"
+    auto_errors: int = 0
+    manual_errors: int = 0
+    trajectory_file: str = ""
 
 
 class ExperimentLogger:
@@ -77,7 +83,7 @@ class ExperimentLogger:
 
     def __init__(self, base_dir: str = None):
         if base_dir is None:
-            base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tester_logs")
+            base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tester_logs_v2")
         self.base_dir = base_dir
         self.trials_dir = os.path.join(self.base_dir, "trials")
         os.makedirs(self.trials_dir, exist_ok=True)
@@ -93,6 +99,11 @@ class ExperimentLogger:
         self.trial_num = 1
         self.start_time = 0.0
         self.error_count = 0
+        self.auto_errors = 0
+        self.manual_errors = 0
+        self.ui_sampling = False
+        self._latest_gesture = ("none", 0.0)
+        self.path_length_live = 0.0
 
         # Trajectory samples: [(timestamp, x, y, gesture, confidence)]
         self._trajectory: List[Tuple[float, float, float, str, float]] = []
@@ -104,44 +115,59 @@ class ExperimentLogger:
             self.condition = condition
             self.task_name = task_name
             self.trial_num = trial_num
-            self.start_time = time.time()
+            self.start_time = time.perf_counter()
             self.error_count = 0
+            self.auto_errors = self.manual_errors = 0
+            self.path_length_live = 0.0
+            self._latest_gesture = ("none", 0.0)
             self._trajectory.clear()
             self.is_recording = True
 
-    def record_frame(self, x: float = None, y: float = None, gesture: str = "none", confidence: float = 0.0):
-        """Records a single trajectory point during the trial."""
-        if not self.is_recording:
-            return
-
+    def record_frame(self, x=None, y=None, gesture="none", confidence=0.0):
+        """Existing AXIS hook: use frame metadata, not extra samples, in UI mode."""
         with self._lock:
-            now = time.time()
+            if not self.is_recording:
+                return
+            self._latest_gesture = (str(gesture or "none"), float(confidence))
+            if self.ui_sampling:
+                return
             if x is None or y is None:
-                if _HAS_PYAUTOGUI:
-                    try:
-                        pos = pyautogui.position()
-                        x, y = float(pos[0]), float(pos[1])
-                    except Exception:
-                        x, y = 0.0, 0.0
-                else:
-                    x, y = 0.0, 0.0
+                if not _HAS_PYAUTOGUI:
+                    return
+                x, y = pyautogui.position()
+            self._append_sample(x, y)
 
-            self._trajectory.append((now, float(x), float(y), gesture or "none", float(confidence)))
+    def _append_sample(self, x, y):
+        x, y = float(x), float(y)
+        if self._trajectory:
+            prev = self._trajectory[-1]
+            self.path_length_live += math.hypot(x-prev[1], y-prev[2])
+        g, c = self._latest_gesture if self.condition == "gesture" else ("none", 0.0)
+        self._trajectory.append((time.perf_counter(), x, y, g, c))
 
-    def record_error(self):
-        """Increments the error count (e.g. miss-click, target overshoot, wrong action)."""
+    def sample_cursor(self, x, y):
         with self._lock:
-            self.error_count += 1
+            if self.is_recording:
+                self._append_sample(x, y)
+
+    def record_error(self, automatic=False):
+        with self._lock:
+            if self.is_recording:
+                self.error_count += 1
+                if automatic:
+                    self.auto_errors += 1
+                else:
+                    self.manual_errors += 1
             return self.error_count
 
-    def end_trial(self) -> TrialMetrics:
+    def end_trial(self, outcome="completed") -> TrialMetrics:
         """Stops recording, calculates kinematic metrics, and writes summary files."""
         with self._lock:
             if not self.is_recording:
                 return TrialMetrics(self.participant_id, self.condition, self.task_name, self.trial_num)
 
             self.is_recording = False
-            duration = max(time.time() - self.start_time, 0.001)
+            duration = max(time.perf_counter() - self.start_time, 0.001)
 
             # Compute kinematic metrics from trajectory
             path_len = 0.0
@@ -173,7 +199,7 @@ class ExperimentLogger:
                     for i in range(1, len(speeds)):
                         jitter_vals.append(abs(speeds[i] - speeds[i - 1]))
 
-            efficiency = path_len / max(straight_line, 1.0) if straight_line > 1.0 else 1.0
+            efficiency = path_len / straight_line if straight_line > 1.0 else None
             mean_speed = (path_len / duration) if duration > 0 else 0.0
             jitter_index = float(np.mean(jitter_vals)) if jitter_vals else 0.0
 
@@ -184,6 +210,10 @@ class ExperimentLogger:
                 dominant_gesture = max(non_none, key=non_none.get) if non_none else "none"
 
             ts_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            clean_p = re.sub(r"[^A-Za-z0-9_-]", "_", self.participant_id)
+            clean_task = self.task_name.split(":")[0].replace(" ", "_")
+            traj_filename = f"{clean_p}_{self.condition}_{clean_task}_t{self.trial_num}_{uuid.uuid4().hex[:12]}.csv"
+            traj_path = os.path.join(self.trials_dir, traj_filename)
 
             metrics = TrialMetrics(
                 participant_id       = self.participant_id,
@@ -193,279 +223,317 @@ class ExperimentLogger:
                 duration_sec         = round(duration, 3),
                 path_length_px       = round(path_len, 1),
                 straight_line_px     = round(straight_line, 1),
-                path_efficiency_ratio= round(efficiency, 3),
+                path_efficiency_ratio= round(efficiency, 3) if efficiency is not None else None,
                 mean_speed_px_s      = round(mean_speed, 1),
                 jitter_index         = round(jitter_index, 2),
                 error_count          = self.error_count,
                 sample_count         = n,
                 dominant_gesture     = dominant_gesture,
                 timestamp            = ts_str,
+                outcome              = outcome,
+                auto_errors          = self.auto_errors,
+                manual_errors        = self.manual_errors,
+                trajectory_file      = traj_filename,
             )
 
-            # ── 1. Append to study summary CSV ──────────────────────────────
-            file_exists = os.path.isfile(self.summary_csv)
-            try:
-                with open(self.summary_csv, "a", newline="", encoding="utf-8") as f:
-                    writer = csv.writer(f)
-                    if not file_exists:
-                        writer.writerow([
-                            "Participant_ID", "Condition", "Task", "Trial",
-                            "Duration_s", "Path_Length_px", "Straight_Line_px",
-                            "Path_Efficiency_Ratio", "Mean_Speed_px_s",
-                            "Jitter_Index", "Error_Count", "Sample_Count",
-                            "Dominant_Gesture", "Timestamp"
-                        ])
-                    writer.writerow([
-                        metrics.participant_id, metrics.condition, metrics.task_name, metrics.trial_num,
-                        metrics.duration_sec, metrics.path_length_px, metrics.straight_line_px,
-                        metrics.path_efficiency_ratio, metrics.mean_speed_px_s,
-                        metrics.jitter_index, metrics.error_count, metrics.sample_count,
-                        metrics.dominant_gesture, metrics.timestamp
-                    ])
-            except Exception as e:
-                print(f"[ExperimentLogger] Error writing study summary CSV: {e}")
-
-            # ── 2. Save detailed trajectory CSV for this trial ───────────────
-            clean_p = self.participant_id.replace(" ", "_")
-            clean_task = self.task_name.split(":")[0].replace(" ", "_")
-            ts_code = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            traj_filename = f"{clean_p}_{self.condition}_{clean_task}_t{self.trial_num}_{ts_code}.csv"
-            traj_path = os.path.join(self.trials_dir, traj_filename)
-
-            try:
-                with open(traj_path, "w", newline="", encoding="utf-8") as f:
-                    writer = csv.writer(f)
-                    writer.writerow(["time_s", "cursor_x", "cursor_y", "gesture", "confidence"])
-                    for t, x, y, g, conf in self._trajectory:
-                        writer.writerow([round(t - self.start_time, 4), int(x), int(y), g, round(conf, 2)])
-            except Exception as e:
-                print(f"[ExperimentLogger] Error writing trajectory CSV: {e}")
-
+            # Store trajectory before summary; propagate errors to the UI.
+            with open(traj_path, "x", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(["time_s", "cursor_x", "cursor_y", "gesture", "confidence"])
+                for t, x, y, g, conf in self._trajectory:
+                    writer.writerow([round(t-self.start_time, 4), int(x), int(y), g, round(conf, 2)])
+            header = ["Participant_ID", "Condition", "Task", "Trial", "Duration_s",
+                      "Path_Length_px", "Straight_Line_px", "Path_Efficiency_Ratio",
+                      "Mean_Speed_px_s", "Jitter_Index", "Error_Count", "Sample_Count",
+                      "Dominant_Gesture", "Timestamp", "Outcome", "Auto_Errors", "Manual_Errors", "Trajectory_File"]
+            exists = os.path.isfile(self.summary_csv) and os.path.getsize(self.summary_csv) > 0
+            if exists:
+                with open(self.summary_csv, newline="", encoding="utf-8") as f:
+                    if next(csv.reader(f), None) != header:
+                        raise ValueError("Summary schema mismatch; use a new output folder.")
+            with open(self.summary_csv, "a", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                if not exists:
+                    writer.writerow(header)
+                writer.writerow([metrics.participant_id, metrics.condition, metrics.task_name, metrics.trial_num,
+                                 metrics.duration_sec, metrics.path_length_px, metrics.straight_line_px,
+                                 metrics.path_efficiency_ratio, metrics.mean_speed_px_s, metrics.jitter_index,
+                                 metrics.error_count, metrics.sample_count, metrics.dominant_gesture,
+                                 metrics.timestamp, metrics.outcome, metrics.auto_errors, metrics.manual_errors,
+                                 metrics.trajectory_file])
             return metrics
 
 
 class TesterExperimentWindow:
-    """Tkinter window providing testers with trial control, live telemetry, and error logging."""
+    """Guided HCI trials; identical geometry and completion rules for both conditions."""
 
-    def __init__(self, master: tk.Tk | tk.Toplevel, logger: ExperimentLogger = None):
+    TASKS = ("Task 1: Pointing", "Task 2: Target Clicking", "Task 3: Document Scrolling",
+             "Task 4: Window / Tab Switching", "Task 5: Drag and Drop", "Free Exploration")
+    W, H = 640, 300
+    HOME = (320, 150)
+    TARGETS = ((110, 65), (530, 65), (530, 235), (110, 235))
+    RADIUS = 24
+    DWELL = 0.5
+    TIMEOUT = 60.0
+
+    def __init__(self, master, logger=None):
         self.master = master
-        self.master.title("AXIS - Participant Testing & Experiment Logger")
-        self.master.geometry("720x640")
-        self.master.configure(bg=_BG)
-        self.master.minsize(600, 500)
-
         self.logger = logger or ExperimentLogger()
-        self._timer_running = False
-
+        self.master.title("AXIS - Guided HCI Evaluation")
+        self.master.geometry("790x760")
+        self.master.minsize(740, 690)
+        self.master.configure(bg=_BG)
+        self.master.protocol("WM_DELETE_WINDOW", self._close)
+        self.state = "idle"
+        self._after = None
+        self._dwell_since = None
+        self._dragging = False
         self._setup_ui()
+        self._load_recent_summary()
+        self._preview()
 
     def _setup_ui(self):
-        main = tk.Frame(self.master, bg=_BG, padx=20, pady=16)
+        main = tk.Frame(self.master, bg=_BG, padx=18, pady=12)
         main.pack(fill=tk.BOTH, expand=True)
-
-        # Header
-        header = tk.Frame(main, bg=_BG)
-        header.pack(fill=tk.X, pady=(0, 14))
-        tk.Label(header, text="EXPERIMENT LOGGING SUITE", font=(_MONO, 13, "bold"), bg=_BG, fg=_ACCENT2).pack(side=tk.LEFT)
-        tk.Label(header, text="HCI Evaluation", font=(_MONO, 9), bg=_BG, fg=_DIM).pack(side=tk.RIGHT)
-
-        tk.Frame(main, bg=_LINE, height=1).pack(fill=tk.X, pady=(0, 14))
-
-        # Trial Setup Card
-        card = tk.Frame(main, bg=_BG2, padx=16, pady=12, highlightthickness=1, highlightbackground=_LINE)
-        card.pack(fill=tk.X, pady=(0, 14))
-
-        tk.Label(card, text="TRIAL CONFIGURATION", font=(_MONO, 9, "bold"), bg=_BG2, fg=_WHITE).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 10))
-
-        # Participant ID
-        tk.Label(card, text="Participant ID:", font=(_MONO, 9), bg=_BG2, fg=_DIM).grid(row=1, column=0, sticky="w", pady=4)
+        tk.Label(main, text="AXIS / GUIDED HCI EVALUATION", font=(_MONO, 15, "bold"), bg=_BG, fg=_ACCENT2).pack(anchor="w")
+        tk.Label(main, text="Same tasks. Two input conditions. Measurable outcomes.", bg=_BG, fg=_DIM, font=(_MONO, 9)).pack(anchor="w", pady=(0,10))
+        cfg = tk.Frame(main, bg=_BG2, padx=10, pady=8)
+        cfg.pack(fill=tk.X)
         self.pid_var = tk.StringVar(value="P01")
-        self.pid_entry = tk.Entry(card, textvariable=self.pid_var, font=(_MONO, 10), bg=_BG, fg=_WHITE, insertbackground=_WHITE, width=12)
-        self.pid_entry.grid(row=1, column=1, sticky="w", padx=8, pady=4)
-
-        # Condition (Mouse vs Gesture)
-        tk.Label(card, text="Condition:", font=(_MONO, 9), bg=_BG2, fg=_DIM).grid(row=1, column=2, sticky="w", padx=(16, 0), pady=4)
-        self.cond_var = tk.StringVar(value="gesture")
-        cond_cb = ttk.Combobox(card, textvariable=self.cond_var, values=["gesture", "mouse"], state="readonly", width=10)
-        cond_cb.grid(row=1, column=3, sticky="w", padx=8, pady=4)
-
-        # Task Name
-        tk.Label(card, text="Task:", font=(_MONO, 9), bg=_BG2, fg=_DIM).grid(row=2, column=0, sticky="w", pady=4)
-        self.task_var = tk.StringVar(value="Task 1: Pointing")
-        tasks = [
-            "Task 1: Pointing",
-            "Task 2: Target Clicking",
-            "Task 3: Document Scrolling",
-            "Task 4: Window / Tab Switching",
-            "Task 5: Drag and Drop",
-            "Free Exploration",
-        ]
-        task_cb = ttk.Combobox(card, textvariable=self.task_var, values=tasks, state="readonly", width=22)
-        task_cb.grid(row=2, column=1, columnspan=2, sticky="w", padx=8, pady=4)
-
-        # Trial Number
-        tk.Label(card, text="Trial #:", font=(_MONO, 9), bg=_BG2, fg=_DIM).grid(row=2, column=2, sticky="e", pady=4)
+        self.cond_var = tk.StringVar(value="mouse")
+        self.task_var = tk.StringVar(value=self.TASKS[0])
         self.trial_var = tk.IntVar(value=1)
-        trial_sp = ttk.Spinbox(card, from_=1, to=20, textvariable=self.trial_var, width=5)
-        trial_sp.grid(row=2, column=3, sticky="w", padx=8, pady=4)
+        def label(text, row, col):
+            tk.Label(cfg, text=text, bg=_BG2, fg=_WHITE, font=(_MONO, 9)).grid(row=row, column=col, sticky="w", padx=4,pady=4)
+        label("Participant",0,0); label("Condition",0,2); label("Task",1,0); label("Trial #",1,2)
+        self.pid_entry = tk.Entry(cfg,textvariable=self.pid_var,width=12)
+        self.cond_cb = ttk.Combobox(cfg,textvariable=self.cond_var,values=("mouse","gesture"),state="readonly",width=12)
+        self.task_cb = ttk.Combobox(cfg,textvariable=self.task_var,values=self.TASKS,state="readonly",width=32)
+        self.trial_sp = ttk.Spinbox(cfg,from_=1,to=999,textvariable=self.trial_var,width=6)
+        for widget,r,c in [(self.pid_entry,0,1),(self.cond_cb,0,3),(self.task_cb,1,1),(self.trial_sp,1,3)]:
+            widget.grid(row=r,column=c,sticky="w",padx=6,pady=4)
+        self.task_cb.bind("<<ComboboxSelected>>",lambda e:self._preview())
+        self.status = tk.StringVar()
+        tk.Label(main,textvariable=self.status,wraplength=700,justify="left",anchor="w",bg=_BG,fg=_WHITE,font=(_MONO,10)).pack(fill=tk.X,pady=8)
+        self.canvas = tk.Canvas(main,width=self.W,height=self.H,bg=_BG2,highlightthickness=1,highlightbackground=_LINE)
+        self.canvas.pack()
+        self.canvas.bind("<ButtonPress-1>",self._press)
+        self.canvas.bind("<B1-Motion>",self._move)
+        self.canvas.bind("<ButtonRelease-1>",self._release)
+        self.canvas.bind("<MouseWheel>",self._wheel)
+        self.canvas.bind("<Button-4>",self._wheel)
+        self.canvas.bind("<Button-5>",self._wheel)
+        telemetry=tk.Frame(main,bg=_BG2,pady=7); telemetry.pack(fill=tk.X,pady=8)
+        self.time_lbl=tk.Label(telemetry,text="0.00 s",bg=_BG2,fg=_WHITE,font=(_MONO,17,"bold"))
+        self.path_lbl=tk.Label(telemetry,text="0 px",bg=_BG2,fg=_ACCENT2,font=(_MONO,17,"bold"))
+        self.err_lbl=tk.Label(telemetry,text="0",bg=_BG2,fg=_WARN,font=(_MONO,17,"bold"))
+        for i,(name,w) in enumerate(zip(("ELAPSED TIME","CURSOR PATH","ERRORS"),(self.time_lbl,self.path_lbl,self.err_lbl))):
+            telemetry.grid_columnconfigure(i,weight=1)
+            tk.Label(telemetry,text=name,bg=_BG2,fg=_DIM,font=(_MONO,9)).grid(row=0,column=i)
+            w.grid(row=1,column=i)
+        bar=tk.Frame(main,bg=_BG); bar.pack(fill=tk.X)
+        def button(text,cmd,fg):
+            w=tk.Button(bar,text=text,command=cmd,bg=_BG2,fg=fg,activebackground=_LINE,activeforeground=fg,font=(_MONO,10,"bold"),padx=8,pady=7); w.pack(side=tk.LEFT,expand=True,fill=tk.X,padx=3); return w
+        self.start_btn=button("START TRIAL",self._start,_OK)
+        self.end_btn=button("COMPLETE",lambda:self._finish("completed_manual"),_ACCENT2)
+        self.abort_btn=button("ABORT",self._abort,_ACCENT)
+        self.err_btn=button("FLAG ERROR",lambda:self._error(False),_WARN)
+        self.sus_btn=button("SUS FORM",self._open_sus,_WHITE)
+        tk.Label(main,text="RECENT RESULTS / tester_logs_v2",bg=_BG,fg=_DIM,font=(_MONO,9)).pack(anchor="w",pady=(9,3))
+        self.log_text=tk.Text(main,bg=_BG2,fg=_WHITE,font=(_MONO,9),height=4,bd=0,state="disabled")
+        self.log_text.pack(fill=tk.BOTH,expand=True)
+        self._controls(False)
 
-        # Telemetry Display Card
-        telemetry = tk.Frame(main, bg=_BG2, padx=16, pady=14, highlightthickness=1, highlightbackground=_LINE)
-        telemetry.pack(fill=tk.X, pady=(0, 14))
+    def _controls(self, busy):
+        for w in (self.pid_entry,self.trial_sp): w.configure(state="disabled" if busy else "normal")
+        for w in (self.cond_cb,self.task_cb): w.configure(state="disabled" if busy else "readonly")
+        self.start_btn.configure(state="disabled" if busy else "normal")
+        self.abort_btn.configure(state="normal" if busy else "disabled")
+        self.err_btn.configure(state="normal" if self.state=="running" else "disabled")
+        self.end_btn.configure(state="normal" if self.state=="running" and self.task in (3,5) else "disabled")
+        self.sus_btn.configure(state="disabled" if busy else "normal")
 
-        t_row = tk.Frame(telemetry, bg=_BG2)
-        t_row.pack(fill=tk.X)
+    def _preview(self):
+        if self.state!="idle": return
+        self.canvas.delete("all")
+        task=self.TASKS.index(self.task_var.get())
+        instructions=("Pointing: hold the cursor over the target for 0.5 s.","Clicking: left-click the target once.","Scrolling: scroll until the highlighted row is aligned with the guide for 0.5 s.","Window switching: tester verifies external task and clicks COMPLETE.","Drag and drop: drag the square into the outlined target.","Free exploration: tester ends the task manually.")
+        self.status.set(instructions[task]+" Press START TRIAL when ready.")
+        self.canvas.create_text(self.W/2,self.H/2,text=instructions[task],fill=_DIM,font=(_MONO,11),width=550)
 
-        # Timer
-        time_box = tk.Frame(t_row, bg=_BG2)
-        time_box.pack(side=tk.LEFT, expand=True)
-        tk.Label(time_box, text="ELAPSED TIME", font=(_MONO, 8), bg=_BG2, fg=_DIM).pack()
-        self.time_lbl = tk.Label(time_box, text="0.00 s", font=(_MONO, 20, "bold"), bg=_BG2, fg=_WHITE)
-        self.time_lbl.pack()
-
-        # Path Length
-        path_box = tk.Frame(t_row, bg=_BG2)
-        path_box.pack(side=tk.LEFT, expand=True)
-        tk.Label(path_box, text="PATH LENGTH", font=(_MONO, 8), bg=_BG2, fg=_DIM).pack()
-        self.path_lbl = tk.Label(path_box, text="0 px", font=(_MONO, 20, "bold"), bg=_BG2, fg=_ACCENT2)
-        self.path_lbl.pack()
-
-        # Errors
-        err_box = tk.Frame(t_row, bg=_BG2)
-        err_box.pack(side=tk.LEFT, expand=True)
-        tk.Label(err_box, text="ERRORS FLAGGED", font=(_MONO, 8), bg=_BG2, fg=_DIM).pack()
-        self.err_lbl = tk.Label(err_box, text="0", font=(_MONO, 20, "bold"), bg=_BG2, fg=_WARN)
-        self.err_lbl.pack()
-
-        # Control Buttons
-        btn_bar = tk.Frame(main, bg=_BG)
-        btn_bar.pack(fill=tk.X, pady=(0, 12))
-
-        self.start_btn = tk.Button(btn_bar, text="▶  START TRIAL", font=(_MONO, 11, "bold"),
-                                   bg=_BG2, fg=_OK, activebackground=_LINE, activeforeground=_OK,
-                                   bd=1, relief=tk.SOLID, padx=16, pady=10, cursor="hand2",
-                                   command=self._toggle_trial)
-        self.start_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 6))
-
-        self.err_btn = tk.Button(btn_bar, text="+ FLAG ERROR", font=(_MONO, 10, "bold"),
-                                 bg=_BG2, fg=_WARN, activebackground=_LINE, activeforeground=_WARN,
-                                 bd=1, relief=tk.SOLID, padx=12, pady=10, cursor="hand2",
-                                 state=tk.DISABLED, command=self._add_error)
-        self.err_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=6)
-
-        self.sus_btn = tk.Button(btn_bar, text="✎  SUS FORM", font=(_MONO, 10, "bold"),
-                                 bg=_BG2, fg=_ACCENT2, activebackground=_LINE, activeforeground=_ACCENT2,
-                                 bd=1, relief=tk.SOLID, padx=12, pady=10, cursor="hand2",
-                                 command=self._open_sus)
-        self.sus_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(6, 0))
-
-        # Recent Results Log Box
-        log_frame = tk.Frame(main, bg=_BG2, padx=12, pady=10, highlightthickness=1, highlightbackground=_LINE)
-        log_frame.pack(fill=tk.BOTH, expand=True)
-
-        tk.Label(log_frame, text="COMPLETED TRIALS (SAVED TO study_summary.csv)", font=(_MONO, 8, "bold"), bg=_BG2, fg=_DIM).pack(anchor="w", pady=(0, 4))
-
-        self.log_text = tk.Text(log_frame, bg=_BG, fg=_WHITE, font=(_MONO, 8), bd=0, relief=tk.FLAT, height=8)
-        self.log_text.pack(fill=tk.BOTH, expand=True)
-        self._load_recent_summary()
-
-    def _toggle_trial(self):
-        if not self.logger.is_recording:
-            # Start
-            pid = self.pid_var.get().strip() or "P01"
-            cond = self.cond_var.get()
-            task = self.task_var.get()
-            trial = int(self.trial_var.get())
-
-            self.logger.start_trial(pid, cond, task, trial)
-            self._timer_running = True
-            self.start_btn.configure(text="⏹  END TRIAL", fg=_ACCENT)
-            self.err_btn.configure(state=tk.NORMAL)
-            self.err_lbl.configure(text="0")
-            self._tick_timer()
+    def _start(self):
+        if self.state!="idle" or self.logger.is_recording: return
+        pid=self.pid_var.get().strip()
+        try: trial=int(self.trial_var.get())
+        except (ValueError,tk.TclError): trial=0
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}",pid) or not 1<=trial<=999:
+            messagebox.showerror("Invalid setup","Enter a coded participant ID and trial number 1–999.",parent=self.master); return
+        self.task=self.TASKS.index(self.task_var.get())
+        self.target=self.TARGETS[(trial-1)%len(self.TARGETS)]
+        self.state="armed"
+        self._dwell_since=None
+        self.time_lbl.configure(text="0.00 s"); self.path_lbl.configure(text="0 px"); self.err_lbl.configure(text="0")
+        self._controls(True)
+        self.canvas.delete("all")
+        if self.task in (3,5):
+            self._begin()
         else:
-            # End
-            self._timer_running = False
-            metrics = self.logger.end_trial()
-            self.start_btn.configure(text="▶  START TRIAL", fg=_OK)
-            self.err_btn.configure(state=tk.DISABLED)
+            x,y=self.HOME
+            self.canvas.create_oval(x-30,y-30,x+30,y+30,outline=_ACCENT2,width=3)
+            self.canvas.create_text(x,y,text="HOME",fill=_ACCENT2,font=(_MONO,10,"bold"))
+            self.status.set("Move the cursor into HOME and hold for 0.5 s. Timing starts automatically.")
+        self._tick()
 
-            # Auto increment trial number
-            self.trial_var.set(self.trial_var.get() + 1)
+    def _begin(self):
+        self.logger.ui_sampling=True
+        self.logger.start_trial(self.pid_var.get(),self.cond_var.get(),self.task_var.get(),int(self.trial_var.get()))
+        self.state="running"
+        self._dwell_since=None
+        self._dragging=False
+        self.scroll_offset=0
+        self.drag_pos=self.HOME
+        self._controls(True)
+        self._draw_task()
+        self.logger.sample_cursor(*self._pointer(screen=True))
 
-            # Format log entry
-            log_line = (f"[{metrics.timestamp.split()[1]}] {metrics.participant_id} | {metrics.condition.upper()} | "
-                        f"{metrics.task_name} (T{metrics.trial_num}) -> {metrics.duration_sec}s, "
-                        f"{metrics.path_length_px}px, Ratio: {metrics.path_efficiency_ratio}, "
-                        f"Jitter: {metrics.jitter_index}, Errors: {metrics.error_count}\n")
-            self.log_text.insert(tk.END, log_line)
-            self.log_text.see(tk.END)
+    def _draw_task(self):
+        self.canvas.delete("all")
+        x,y=self.target; r=self.RADIUS
+        if self.task in (0,1):
+            self.canvas.create_oval(x-r,y-r,x+r,y+r,fill=_ACCENT2,outline=_WHITE,width=2)
+            self.canvas.create_text(x,y,text="+",fill=_BG,font=(_MONO,18,"bold"))
+            self.status.set("Hold over the target for 0.5 s." if self.task==0 else "Left-click the target. Missed clicks count as errors.")
+        elif self.task==2:
+            self._draw_scroll()
+            self.status.set("Scroll down to align TARGET 12 with the cyan guide. Hold for 0.5 s.")
+        elif self.task==4:
+            self.canvas.create_rectangle(x-38,y-38,x+38,y+38,outline=_ACCENT2,width=3,dash=(5,3))
+            dx,dy=self.drag_pos
+            self.drag_item=self.canvas.create_rectangle(dx-19,dy-19,dx+19,dy+19,fill=_ACCENT,outline=_WHITE,width=2)
+            self.status.set("Drag the pink square into the outlined target and release.")
+        else:
+            self.canvas.create_text(self.W/2,self.H/2,text="External / manual trial\nTester: press COMPLETE when verified.",fill=_WHITE,font=(_MONO,13),justify="center")
+            self.status.set("Manual completion; analyze separately from automatic tasks.")
 
-            # Prompt to open SUS
-            res = messagebox.askyesno(
-                "Trial Saved",
-                f"Trial recorded successfully!\n\n"
-                f"Duration: {metrics.duration_sec:.2f} s\n"
-                f"Path Efficiency: {metrics.path_efficiency_ratio:.2f}\n"
-                f"Jitter Index: {metrics.jitter_index:.1f}\n"
-                f"Errors: {metrics.error_count}\n\n"
-                f"Open SUS Usability Questionnaire for {metrics.participant_id} now?"
-            )
-            if res:
-                self._open_sus()
+    def _draw_scroll(self):
+        self.canvas.delete("all")
+        for i in range(20):
+            y=20+i*44-self.scroll_offset
+            if -30<y<self.H+30:
+                self.canvas.create_rectangle(35,y-17,self.W-35,y+17,fill=_ACCENT2 if i==11 else _LINE,outline="")
+                self.canvas.create_text(55,y,anchor="w",text="TARGET 12" if i==11 else f"Document item {i+1:02d}",fill=_BG if i==11 else _WHITE,font=(_MONO,11))
+        self.canvas.create_line(10,150,self.W-10,150,fill=_ACCENT2,width=2,dash=(5,3))
 
-    def _add_error(self):
-        count = self.logger.record_error()
-        self.err_lbl.configure(text=str(count))
+    def _pointer(self,screen=False):
+        x,y=self.canvas.winfo_pointerxy()
+        return (x,y) if screen else (x-self.canvas.winfo_rootx(),y-self.canvas.winfo_rooty())
 
-    def _tick_timer(self):
-        if not self._timer_running or not self.logger.is_recording:
-            return
+    def _inside(self,x,y,center,r):
+        return math.hypot(x-center[0],y-center[1])<=r
 
-        elapsed = time.time() - self.logger.start_time
-        self.time_lbl.configure(text=f"{elapsed:.2f} s")
+    def _held(self,condition,now):
+        if not condition: self._dwell_since=None; return False
+        if self._dwell_since is None: self._dwell_since=now
+        return now-self._dwell_since>=self.DWELL
 
-        # Record mouse position for kinematics
-        self.logger.record_frame()
-        dist = 0.0
-        traj = self.logger._trajectory
-        if len(traj) > 1:
-            for i in range(1, len(traj)):
-                dist += math.hypot(traj[i][1] - traj[i-1][1], traj[i][2] - traj[i-1][2])
-        self.path_lbl.configure(text=f"{int(dist)} px")
+    def _tick(self):
+        self._after=None
+        if self.state not in ("armed","running"): return
+        now=time.perf_counter(); x,y=self._pointer()
+        if self.state=="armed":
+            if self._held(self._inside(x,y,self.HOME,30),now): self._begin()
+        else:
+            elapsed=now-self.logger.start_time
+            self.logger.sample_cursor(*self._pointer(screen=True))
+            self.time_lbl.configure(text=f"{elapsed:.2f} s")
+            self.path_lbl.configure(text=f"{self.logger.path_length_live:.0f} px")
+            if elapsed>=self.TIMEOUT and self.task!=5: self._finish("timeout"); return
+            if self.task==0 and self._held(self._inside(x,y,self.target,self.RADIUS),now): self._finish(); return
+            if self.task==2 and self._held(abs(20+11*44-self.scroll_offset-150)<=22,now): self._finish(); return
+        if self.state in ("armed","running"): self._after=self.master.after(50,self._tick)
 
-        self.master.after(50, self._tick_timer)
+    def _press(self,e):
+        if self.state!="running": return
+        if self.task==1:
+            if self._inside(e.x,e.y,self.target,self.RADIUS): self._finish()
+            else: self._error(True)
+        elif self.task==4:
+            dx,dy=self.drag_pos
+            if abs(e.x-dx)<=19 and abs(e.y-dy)<=19:
+                self._dragging=True; self._drag_offset=(dx-e.x,dy-e.y)
+            else: self._error(True)
+
+    def _move(self,e):
+        if self.state=="running" and self.task==4 and self._dragging:
+            x=max(19,min(self.W-19,e.x+self._drag_offset[0])); y=max(19,min(self.H-19,e.y+self._drag_offset[1]))
+            self.drag_pos=(x,y); self.canvas.coords(self.drag_item,x-19,y-19,x+19,y+19)
+
+    def _release(self,e):
+        if self.state!="running" or self.task!=4 or not self._dragging: return
+        self._move(e); self._dragging=False
+        x,y=self.drag_pos; tx,ty=self.target
+        if abs(x-tx)<=19 and abs(y-ty)<=19: self._finish()
+        else:
+            self._error(True); self.drag_pos=self.HOME; self._draw_task()
+
+    def _wheel(self,e):
+        if self.state!="running" or self.task!=2: return
+        delta=getattr(e,"delta",0)
+        step=(-1 if delta>0 else 1) if delta else (-1 if getattr(e,"num",0)==4 else 1)
+        self.scroll_offset=max(0,min(600,self.scroll_offset+step*22))
+        self._draw_scroll()
+
+    def _error(self,auto):
+        self.err_lbl.configure(text=str(self.logger.record_error(automatic=auto)))
+
+    def _stop_timer(self):
+        if self._after is not None:
+            self.master.after_cancel(self._after); self._after=None
+
+    def _finish(self,outcome="completed"):
+        if self.state!="running": return
+        self._stop_timer(); self.state="idle"
+        self.logger.sample_cursor(*self._pointer(screen=True))
+        try:
+            m=self.logger.end_trial(outcome)
+        except Exception as exc:
+            self.status.set("SAVE FAILED: trial not confirmed in summary.")
+            messagebox.showerror("Save failed",str(exc),parent=self.master)
+            self._controls(False); return
+        finally:
+            self.logger.ui_sampling=False
+        self.time_lbl.configure(text=f"{m.duration_sec:.2f} s"); self.path_lbl.configure(text=f"{m.path_length_px:.0f} px")
+        self.status.set(f"Saved: {m.outcome} | {m.duration_sec:.2f} s | {m.error_count} errors. Review results before next trial.")
+        self.canvas.delete("all"); self.canvas.create_text(self.W/2,self.H/2,text=m.outcome.upper(),fill=_OK if m.outcome.startswith("completed") else _WARN,font=(_MONO,20,"bold"))
+        self.trial_var.set(min(999,m.trial_num+1)); self._controls(False); self._load_recent_summary()
+
+    def _abort(self):
+        if self.state=="running": self._finish("aborted")
+        elif self.state=="armed":
+            self._stop_timer(); self.state="idle"; self._controls(False); self._preview()
+
+    def _close(self):
+        self._abort(); self.master.destroy()
 
     def _open_sus(self):
         try:
             from evaluation.sus_questionnaire import SUSQuestionnaire
-            top = tk.Toplevel(self.master)
-            sus = SUSQuestionnaire(top)
-            # Pre-populate participant ID
-            sus.pid_entry.delete(0, tk.END)
-            sus.pid_entry.insert(0, self.pid_var.get().strip() or "P01")
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to open SUS Questionnaire: {e}")
+            top=tk.Toplevel(self.master); sus=SUSQuestionnaire(top)
+            sus.pid_entry.delete(0,tk.END); sus.pid_entry.insert(0,self.pid_var.get().strip() or "P01")
+        except Exception as e: messagebox.showerror("SUS Error",str(e),parent=self.master)
 
     def _load_recent_summary(self):
-        if not os.path.exists(self.logger.summary_csv):
-            self.log_text.insert(tk.END, "No previous trials recorded yet.\n")
-            return
-
+        self.log_text.configure(state="normal"); self.log_text.delete("1.0",tk.END)
         try:
-            with open(self.logger.summary_csv, "r", encoding="utf-8") as f:
-                reader = csv.reader(f)
-                header = next(reader, None)
-                rows = list(reader)[-8:]  # show last 8 trials
-                for r in rows:
-                    if len(r) >= 11:
-                        self.log_text.insert(tk.END, f"{r[0]} | {r[1].upper()} | {r[2]} (T{r[3]}) -> {r[4]}s, Eff:{r[7]}, Err:{r[10]}\n")
-            self.log_text.see(tk.END)
-        except Exception:
-            pass
+            with open(self.logger.summary_csv,encoding="utf-8",newline="") as f: rows=list(csv.DictReader(f))[-8:]
+            for r in rows:
+                self.log_text.insert(tk.END,f"{r['Participant_ID']} | {r['Condition']} | {r['Task']} T{r['Trial']} | {r['Duration_s']}s | {r['Outcome']} | errors {r['Error_Count']}\n")
+        except FileNotFoundError: self.log_text.insert(tk.END,"No trials recorded yet.\n")
+        except Exception as e: self.log_text.insert(tk.END,f"Cannot read summary: {e}\n")
+        self.log_text.see(tk.END); self.log_text.configure(state="disabled")
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = TesterExperimentWindow(root)
+    root=tk.Tk()
+    TesterExperimentWindow(root)
     root.mainloop()

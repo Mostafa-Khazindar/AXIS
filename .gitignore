@@ -26,6 +26,7 @@ models/candidates/
 data/
 *.csv
 *.bak
+*.bak.py
 *.backup
 backups/
 private/

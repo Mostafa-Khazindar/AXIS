@@ -411,33 +411,39 @@ class ActionExecutor:
     # ── Scroll mode (variable speed, directional) ─────────────────────────────
 
     def _enter_scroll_mode(self, landmarks):
-        """Scroll mode: hand vertical displacement from anchor controls
-        scroll speed and direction.  Moving hand up → scroll up, down → scroll down.
-        Speed is proportional to displacement."""
-        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+        """Relative wrist displacement controls scrolling with a neutral zone."""
+        if landmarks is None or len(landmarks) <= self._IDX_WRIST:
+            self._scroll_anchor = None
             return
 
-        tip_y = landmarks[self._IDX_TIP][1]
+        wrist_y = float(landmarks[self._IDX_WRIST][1])
+        if not np.isfinite(wrist_y):
+            self._scroll_anchor = None
+            return
 
-        if self._mode != _Mode.SCROLL:
-            # Entering scroll mode — set anchor
+        if self._mode != _Mode.SCROLL or self._scroll_anchor is None:
             self._mode = _Mode.SCROLL
-            self._scroll_anchor = tip_y
+            self._scroll_anchor = wrist_y
             return
 
-        # Already in scroll mode — compute displacement from anchor
-        if self._scroll_anchor is not None:
-            delta = tip_y - self._scroll_anchor
-            # Threshold: need at least 2% displacement to scroll
-            if abs(delta) > 0.02:
-                # Speed scales with displacement (1-10 clicks per frame)
-                speed = int(np.clip(abs(delta) * 40, 1, 10))
-                direction = -1 if delta > 0 else 1  # hand down = scroll down
-                if self._cooldown("scroll", 0.06):
-                    try:
-                        pyautogui.scroll(direction * speed)
-                    except Exception:
-                        pass
+        delta = wrist_y - self._scroll_anchor
+        # A small neutral zone prevents stationary-hand jitter.
+        if abs(delta) <= 0.01:
+            return
+
+        # Limit wheel rate for precise control. Small movements need only
+        # one wheel step; larger movements increase the rate.
+        speed = int(np.clip(1 + (abs(delta) - 0.01) * 35, 1, 3))
+        direction = -1 if delta > 0 else 1
+        if self._cooldown("scroll", 0.12):
+            try:
+                pyautogui.scroll(direction * speed)
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
+                return
+            except Exception as exc:
+                if self._cooldown("scroll_error", 2.0):
+                    print(f"[ActionExecutor] scroll failed: {exc}")
 
     def _scroll(self, direction: int):
         """Basic single-step scroll (for backward compatibility)."""

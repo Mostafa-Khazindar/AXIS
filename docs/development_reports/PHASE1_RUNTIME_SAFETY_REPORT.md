@@ -48,12 +48,12 @@ Fail-safe exceptions were previously handled by broad exception paths in the act
 
 The committed implementation contains the following targeted changes:
 
-- [`UserInterface._update_live`](./axis/interface.py) gates action dispatch using tracker object identity and `frame_id`.
+- [`UserInterface._update_live`](../../axis/interface.py) gates action dispatch using tracker object identity and `frame_id`.
 - Tracker start and stop paths reset the dispatch identity and frame state, allowing a restarted tracker to use its new frame sequence.
 - Hand loss or a `none` gesture dispatches cleanup independently of the valid-frame gate.
-- [`ActionExecutor.execute`](./axis/actions.py) catches fail-safe exceptions from dispatched actions and prevents later action work when shutdown has disabled the executor.
-- [`ActionExecutor._disable_after_failsafe`](./axis/actions.py) latches `enabled` to `False`, records the fail-safe state, resets drag/scroll/zoom modes and anchors, and attempts mouse-button and modifier-key releases.
-- [`ActionExecutor._do_drag`](./axis/actions.py) returns immediately after fail-safe shutdown and checks executor state before mouse movement.
+- [`ActionExecutor.execute`](../../axis/actions.py) catches fail-safe exceptions from dispatched actions and prevents later action work when shutdown has disabled the executor.
+- [`ActionExecutor._disable_after_failsafe`](../../axis/actions.py) latches `enabled` to `False`, records the fail-safe state, resets drag/scroll/zoom modes and anchors, and attempts mouse-button and modifier-key releases.
+- [`ActionExecutor._do_drag`](../../axis/actions.py) returns immediately after fail-safe shutdown and checks executor state before mouse movement.
 - The interface updates the ACTIONS button when the executor disables itself. Reactivation remains an explicit user operation; no automatic reactivation was introduced.
 
 The changes were selectively staged from the runtime files. The unrelated scroll rewrite was left unstaged.
@@ -62,7 +62,7 @@ The changes were selectively staged from the runtime files. The unrelated scroll
 
 The configured Python environment could not be executed by the Codex runtime because its virtual-environment launcher referenced an unavailable base interpreter. Python 3.12.10 nevertheless worked in the user's VS Code PowerShell terminal, where the required checks were performed.
 
-Hand tracking initially failed at startup because [`axis/classifier.py`](./axis/classifier.py) contained unexpected leading indentation. The indentation was repaired without intentionally changing classifier logic, feature extraction, the trained model, or the data contract. Syntax validation then passed for nine core Python files. The classifier change remains uncommitted and is excluded from commit `56a4895`.
+Hand tracking initially failed at startup because [`axis/classifier.py`](../../axis/classifier.py) contained unexpected leading indentation. The indentation was repaired without intentionally changing classifier logic, feature extraction, the trained model, or the data contract. Syntax validation then passed for nine core Python files. The classifier change remains uncommitted and is excluded from commit `56a4895`.
 
 Two initial safety tests failed because their test executors remained disabled by default. Consequently, one test never reached the fail-safe mock and another never reached drag cleanup. The test initialisation was corrected by explicitly enabling the executor in those tests; assertions were not weakened or removed. All four automated tests subsequently passed.
 
@@ -87,17 +87,17 @@ The 30 FPS and 25 ms values are instantaneous runtime observations, not formal p
 
 Commit `56a4895` contains exactly four files:
 
-- [`axis/actions.py`](./axis/actions.py)
-- [`axis/interface.py`](./axis/interface.py)
-- [`tests/test_action_safety.py`](./tests/test_action_safety.py)
-- [`tests/test_frame_gating.py`](./tests/test_frame_gating.py)
+- [`axis/actions.py`](../../axis/actions.py)
+- [`axis/interface.py`](../../axis/interface.py)
+- [`tests/test_action_safety.py`](../../tests/test_action_safety.py)
+- [`tests/test_frame_gating.py`](../../tests/test_frame_gating.py)
 
 Remaining uncommitted modifications after the runtime commit were:
 
-- The unrelated scroll rewrite in [`axis/actions.py`](./axis/actions.py).
-- The classifier indentation correction in [`axis/classifier.py`](./axis/classifier.py).
-- Existing changes in [`evaluation/experiment_logger.py`](./evaluation/experiment_logger.py) and [`training/collect_landmarks.py`](./training/collect_landmarks.py).
-- The existing backup [`evaluation/experiment_logger.py.bak.py`](./evaluation/experiment_logger.py.bak.py).
+- The unrelated scroll rewrite in [`axis/actions.py`](../../axis/actions.py).
+- The classifier indentation correction in [`axis/classifier.py`](../../axis/classifier.py).
+- Existing changes in [`evaluation/experiment_logger.py`](../../evaluation/experiment_logger.py) and [`training/collect_landmarks.py`](../../training/collect_landmarks.py).
+- The existing backup [`evaluation/experiment_logger.py.bak.py`](../../evaluation/experiment_logger.py.bak.py).
 
 Backups were created before affected-file edits, including Phase 1 backups for the action, interface, and classifier files. Selective staging was used instead of staging the repository globally. Mocked regression tests were used to validate safety without real mouse or keyboard automation.
 

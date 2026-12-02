@@ -64,4 +64,4 @@
 - بقيت تعديلات classifier والـ scroll rewrite وتعديلات التقييم والتجميع **غير ملتزمة**، ولم تُضمّن في commit Phase 1.
 - تبقى gesture stability وcursor drift وscroll وzoom وdrag exposure وcustomisation **مؤجلة** إلى Phase 2.
 
-التفاصيل الأكاديمية الكاملة في `PHASE1_RUNTIME_SAFETY_REPORT.md`.
+التفاصيل الأكاديمية الكاملة في [`docs/development_reports/PHASE1_RUNTIME_SAFETY_REPORT.md`](./docs/development_reports/PHASE1_RUNTIME_SAFETY_REPORT.md).

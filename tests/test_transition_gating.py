@@ -41,10 +41,12 @@ class _Executor:
 
 
 class _Tracker:
-    def __init__(self, frame_id=0, confirmed="open_palm", raw="open_palm"):
+    def __init__(self, frame_id=0, confirmed="open_palm", raw="open_palm",
+                 confidence=0.95):
         self.frame_id = frame_id
         self.confirmed = confirmed
         self.raw = raw
+        self.confidence = confidence
         self.landmarks = [(0.5, 0.5, 0.0)] * 21
         self.show_landmarks = True
         self.show_bounding_box = True
@@ -56,7 +58,7 @@ class _Tracker:
         return {
             "frame": object(),
             "gesture": self.confirmed,
-            "confidence": 0.95,
+            "confidence": self.confidence,
             "raw_gesture": self.raw,
             "raw_confidence": 0.95,
             "smoothed_gesture": self.confirmed,
@@ -96,10 +98,11 @@ def _make_ui(tracker, executor=None):
     return ui
 
 
-def _set_frame(tracker, frame_id, confirmed, raw):
+def _set_frame(tracker, frame_id, confirmed, raw, confidence=0.95):
     tracker.frame_id = frame_id
     tracker.confirmed = confirmed
     tracker.raw = raw
+    tracker.confidence = confidence
 
 
 class TransitionGatingTests(unittest.TestCase):
@@ -156,6 +159,79 @@ class TransitionGatingTests(unittest.TestCase):
 
         ui._update_live()
         _set_frame(tracker, 1, "open_palm", "fist")
+        ui._update_live()
+        _set_frame(tracker, 2, "fist", "fist")
+        ui._update_live()
+
+        self.assertEqual([action for action, _ in ui.executor.calls], [
+            "move_mouse", "left_click",
+        ])
+
+    def test_raw_fist_suppresses_confirmed_thumbs_up(self):
+        tracker = _Tracker()
+        ui = _make_ui(tracker)
+
+        ui._update_live()
+        _set_frame(tracker, 1, "thumbs_up", "fist")
+        ui._update_live()
+
+        self.assertEqual([action for action, _ in ui.executor.calls], [
+            "move_mouse",
+        ])
+
+    def test_raw_open_palm_suppresses_confirmed_thumbs_up(self):
+        tracker = _Tracker()
+        ui = _make_ui(tracker)
+
+        ui._update_live()
+        _set_frame(tracker, 1, "thumbs_up", "open_palm")
+        ui._update_live()
+
+        self.assertEqual([action for action, _ in ui.executor.calls], [
+            "move_mouse",
+        ])
+
+    def test_zero_confidence_suppresses_discrete_action(self):
+        tracker = _Tracker()
+        ui = _make_ui(tracker)
+
+        _set_frame(tracker, 1, "thumbs_up", "thumbs_up", confidence=0.0)
+        ui._update_live()
+
+        self.assertEqual(ui.executor.calls, [])
+
+    def test_stable_thumbs_up_executes(self):
+        tracker = _Tracker(frame_id=1, confirmed="thumbs_up", raw="thumbs_up")
+        ui = _make_ui(tracker)
+
+        ui._update_live()
+
+        self.assertEqual([action for action, _ in ui.executor.calls], [
+            "switch_window",
+        ])
+
+    def test_valid_fist_click_preserves_click_rearming(self):
+        tracker = _Tracker()
+        ui = _make_ui(tracker)
+
+        ui._update_live()
+        _set_frame(tracker, 1, "fist", "fist")
+        ui._update_live()
+        _set_frame(tracker, 2, "open_palm", "open_palm")
+        ui._update_live()
+        _set_frame(tracker, 3, "fist", "fist")
+        ui._update_live()
+
+        self.assertEqual([action for action, _ in ui.executor.calls], [
+            "move_mouse", "left_click", "move_mouse", "left_click",
+        ])
+
+    def test_transient_click_rejection_preserves_next_valid_click(self):
+        tracker = _Tracker()
+        ui = _make_ui(tracker)
+
+        ui._update_live()
+        _set_frame(tracker, 1, "fist", "open_palm")
         ui._update_live()
         _set_frame(tracker, 2, "fist", "fist")
         ui._update_live()

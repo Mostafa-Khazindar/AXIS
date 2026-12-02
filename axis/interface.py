@@ -647,12 +647,32 @@ class UserInterface:
                 ActionType.LEFT_CLICK.value,
                 ActionType.RIGHT_CLICK.value,
             )
+            discrete_action = action_val in (
+                ActionType.LEFT_CLICK.value,
+                ActionType.RIGHT_CLICK.value,
+                ActionType.SWITCH_WINDOW.value,
+            )
+            discrete_confidence_valid = (
+                isinstance(confidence, (int, float))
+                and math.isfinite(float(confidence))
+                and float(confidence) > 0.0
+            )
+            discrete_mapping_agrees = raw_action_val == action_val
             if self.executor and self.executor.enabled:
                 if landmarks is None or gesture == "none":
                     self._click_armed = False
                     self.executor.execute("none", None)
                 elif new_action_frame:
-                    if action_val == ActionType.MOVE_MOUSE.value:
+                    if discrete_action and (
+                        not discrete_confidence_valid
+                        or not discrete_mapping_agrees
+                    ):
+                        # Do not dispatch an outdated discrete action during a
+                        # raw/confirmed gesture transition.  Preserve an
+                        # existing movement arm so a later stable frame in
+                        # the same intended episode can execute once.
+                        pass
+                    elif action_val == ActionType.MOVE_MOUSE.value:
                         # Do not feed closing-hand landmarks into the cursor
                         # filters while the confirmed movement gesture is
                         # being replaced by a non-movement raw gesture.

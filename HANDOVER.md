@@ -4,7 +4,7 @@
 
 - Repository: `https://github.com/malzobaidy0-boop/AXIS`
 - Current branch: `dev/data-ml`
-- Handover commit: to be recorded after the documentation and legitimate pre-existing changes are committed.
+- Handover commit: `c52b205` (`docs: finalize AXIS parallel handover`).
 - Verified application checkpoint: `61b3ad0` (`docs: save phase 2 development checkpoint`).
 - All local changes and backups were preserved during preparation. The existing remote will not be force-pushed or overwritten.
 

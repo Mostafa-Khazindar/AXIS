@@ -52,3 +52,16 @@
 - تعذر على جلسة Codex السابقة فحص البيئة خارج sandbox؛ وقد استُبدلت هذه المعلومة بإفادة المالك اليدوية الموثقة في `ENVIRONMENT_VERIFIED.md`.
 - launch scripts تستخدم `.venv` محليًا أو `python` من PATH ولا تثبت dependencies تلقائيًا.
 - يلزم التحقق من ترخيص وإمكانية إعادة توزيع MediaPipe task assets؛ التفاصيل في `THIRD_PARTY_NOTICES.md`.
+
+## Phase 1 runtime safety update — 2 December 2026
+
+تم تنفيذ تدقيق مسار التشغيل وتحسينات السلامة في commit `56a4895`:
+
+- تم **تنفيذ** بوابة dispatch مرتبطة بهوية tracker و`frame_id`، مع إعادة ضبط آمنة عند restart وتنظيف مستقل عند فقدان اليد.
+- تم **تنفيذ** fail-safe latch في action executor، مع إعادة المحاولة الآمنة لتحرير زر الفأرة والمعدلات، وإيقاف drag بعد الاستثناء.
+- تم **التحقق** يدوياً من الكاميرا والتتبع وOpen Palm وemergency fail-safe، كما تم اجتياز 4 اختبارات آلية دون فشل.
+- تم **اعتماد** العمل في commit `56a4895`، ويشمل فقط `axis/actions.py` و`axis/interface.py` وملفي الاختبار الجديدين.
+- بقيت تعديلات classifier والـ scroll rewrite وتعديلات التقييم والتجميع **غير ملتزمة**، ولم تُضمّن في commit Phase 1.
+- تبقى gesture stability وcursor drift وscroll وzoom وdrag exposure وcustomisation **مؤجلة** إلى Phase 2.
+
+التفاصيل الأكاديمية الكاملة في `PHASE1_RUNTIME_SAFETY_REPORT.md`.

@@ -15,6 +15,19 @@
 - Validate quality, clean data, create participant-based 10/2/2 splits, and produce leakage evidence.
 - Train and compare SVM and Random Forest candidates without overwriting the baseline model.
 
+## Phase 1 runtime safety status — completed 2 December 2026
+
+The separate Phase 1 runtime-safety work is **implemented, verified, and committed** as `56a4895`. It covers frame-gated action dispatch, tracker restart handling, hand-loss cleanup, emergency fail-safe latching, explicit reactivation, input-state release attempts, UI synchronisation, and drag interruption. Four mocked regression tests passed in the working tree.
+
+This status does not mark the broader Data/ML work above as complete. The classifier correction and unrelated scroll rewrite remain uncommitted. Gesture stability, cursor drift, scroll, zoom, drag exposure, customisation, and formal HCI/performance evaluation are deferred.
+
+## Phase 2 runtime-safety focus — Gesture Stability and Intent Recognition
+
+- Reduce unintended commands during ordinary movement and gesture transitions.
+- Address cursor drift during transitions such as Open Palm to Fist.
+- Introduce and evaluate temporal stability, hysteresis, and action debouncing where appropriate.
+- Preserve the Phase 1 frame gate and emergency fail-safe contract while testing these changes.
+
 ## Phase 2 — Developer B: Application Engineering
 
 - Reproduce and isolate BUG-001.

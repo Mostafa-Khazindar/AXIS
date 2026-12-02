@@ -18,3 +18,11 @@
 
 - The requested 8-class/10,080-sample protocol and 104-column schema are proposed only; current code still exposes legacy-compatible labels and a 96-column collector schema.
 - No raw image/video or participant CSV is part of this baseline. The pilot CSV supplied for review remains outside the repository.
+
+## Phase 1 status — 2 December 2026
+
+The runtime-safety subset is implemented and committed in `56a4895`. Frame-gated dispatch, tracker-restart handling, hand-loss cleanup, fail-safe latching, explicit reactivation, input-release attempts, and drag interruption were verified manually or with mocked tests. The test suite reported 4 passed and 0 failures in 0.002 seconds in the working tree.
+
+The following remain open or deferred: gesture-transition stability, cursor drift, intermittent scrolling, unsuccessful zoom, fatigue from continuous gestures, drag exposure in the menu, custom mapping persistence, formal performance measurement, full operating-system compatibility, and systematic ML/HCI evaluation. The older BUG-001 and PERF-001 entries above are retained as historical records; Phase 1 verification does not constitute a formal benchmark or a complete cross-platform resolution.
+
+The classifier indentation correction, unrelated scroll rewrite, evaluation changes, training changes, and backup files remain uncommitted and are outside commit `56a4895`.

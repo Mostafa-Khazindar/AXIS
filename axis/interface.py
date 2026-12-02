@@ -178,6 +178,10 @@ class UserInterface:
         # the UI may poll faster than the camera produces new frames.
         self._last_action_tracker  = None
         self._last_action_frame_id = None
+        # Clicks are one-shot per movement-armed gesture episode.  This state
+        # is owned by the UI because it already receives confirmed gestures,
+        # mappings, frame gating, and lifecycle transitions.
+        self._click_armed = False
 
         self.current_gesture     = GestureType.NONE   # latest detection — drives the action
         self.current_confidence  = 0.0
@@ -527,6 +531,7 @@ class UserInterface:
         self._last_action_tracker  = self.tracker
         self._last_action_frame_id = None
         self._last_rendered_fid    = -1
+        self._click_armed          = False
 
         self._stop_idle()
         self.is_tracking = True
@@ -544,6 +549,7 @@ class UserInterface:
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
         self._last_action_tracker  = None
         self._last_action_frame_id = None
+        self._click_armed          = False
         self.start_btn.configure(text="○  TRACK", fg=_DIM)
         self.status_dot.configure(fg=_DIM)
         self._reset_status()
@@ -571,6 +577,7 @@ class UserInterface:
         # example after pyautogui's emergency fail-safe was triggered).
         if self.executor and not self.executor.enabled:
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
+            self._click_armed = False
 
         frame_id = getattr(tracker, "frame_id", -1)
         tracker_changed = tracker is not self._last_action_tracker
@@ -583,6 +590,7 @@ class UserInterface:
         if tracker_changed:
             self._last_action_tracker  = tracker
             self._last_action_frame_id = None
+            self._click_armed = False
             new_action_frame = isinstance(frame_id, int) and frame_id >= 0
 
         if frame is not None:
@@ -604,12 +612,29 @@ class UserInterface:
             # Dispatch at most once for each unique tracker frame.  Hand-loss
             # cleanup is deliberately exempt so active modes are released even
             # when the tracker repeats a no-hand result.
+            click_action = action_val in (
+                ActionType.LEFT_CLICK.value,
+                ActionType.RIGHT_CLICK.value,
+            )
             if self.executor and self.executor.enabled:
                 if landmarks is None or gesture == "none":
+                    self._click_armed = False
                     self.executor.execute("none", None)
                 elif new_action_frame:
-                    self.executor.execute(action_val, landmarks)
+                    if action_val == ActionType.MOVE_MOUSE.value:
+                        self._click_armed = True
+                        self.executor.execute(action_val, landmarks)
+                    elif click_action:
+                        if self._click_armed:
+                            self.executor.execute(action_val, landmarks)
+                            # Consume the arm even if the executor's cooldown
+                            # rejects the attempt; never queue a delayed click.
+                            self._click_armed = False
+                    else:
+                        self.executor.execute(action_val, landmarks)
                     self._last_action_frame_id = frame_id
+                    if not self.executor.enabled:
+                        self._click_armed = False
 
             # Log frame data if session recording is active
             if self._logging and self._logger:
@@ -651,6 +676,7 @@ class UserInterface:
 
         if self.executor.enabled:
             self.executor.enabled = False
+            self._click_armed = False
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
         else:
             ok = messagebox.askokcancel(
@@ -662,6 +688,7 @@ class UserInterface:
             )
             if ok:
                 self.executor.enabled      = True
+                self._click_armed          = False
                 self.executor.smoothing    = self._smoothing.get()
                 self.executor.click_cooldown = self._click_cd.get()
                 self.actions_btn.configure(text="●  ACTIONS", fg=_WARN)

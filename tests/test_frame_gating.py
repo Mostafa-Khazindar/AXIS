@@ -73,6 +73,7 @@ def _make_ui(tracker):
     ui.root = _Root()
     ui._last_action_tracker = tracker
     ui._last_action_frame_id = None
+    ui._click_armed = False
     ui._last_rendered_fid = -1
     ui._display_frame = lambda _frame: None
     ui._draw_hud = lambda: None

@@ -173,6 +173,11 @@ class UserInterface:
         self.is_tracking = False
         self.tracker     = None
         self.executor    = ActionExecutor() if _HAS_EXECUTOR else None
+        # Action dispatch is keyed to the tracker instance and its monotonically
+        # increasing frame id.  This is intentionally separate from rendering:
+        # the UI may poll faster than the camera produces new frames.
+        self._last_action_tracker  = None
+        self._last_action_frame_id = None
 
         self.current_gesture     = GestureType.NONE   # latest detection — drives the action
         self.current_confidence  = 0.0
@@ -517,6 +522,12 @@ class UserInterface:
             self.tracker = None
             return
 
+        # A restarted tracker has a fresh frame-id sequence.  Reset dispatch
+        # state so frame 0 from the new tracker is eligible again.
+        self._last_action_tracker  = self.tracker
+        self._last_action_frame_id = None
+        self._last_rendered_fid    = -1
+
         self._stop_idle()
         self.is_tracking = True
         self.start_btn.configure(text="●  TRACK", fg=_OK)
@@ -531,6 +542,8 @@ class UserInterface:
         if self.executor:
             self.executor.enabled = False
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
+        self._last_action_tracker  = None
+        self._last_action_frame_id = None
         self.start_btn.configure(text="○  TRACK", fg=_DIM)
         self.status_dot.configure(fg=_DIM)
         self._reset_status()
@@ -551,7 +564,26 @@ class UserInterface:
         self.tracker.brightness        = self.config.get("brightness", 0)
         self.tracker.contrast          = self.config.get("contrast", 1.0)
 
-        frame, gesture, confidence, fps, latency, landmarks = self.tracker.get_results()
+        tracker = self.tracker
+        frame, gesture, confidence, fps, latency, landmarks = tracker.get_results()
+
+        # Keep the UI state synchronized if the executor disabled itself (for
+        # example after pyautogui's emergency fail-safe was triggered).
+        if self.executor and not self.executor.enabled:
+            self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
+
+        frame_id = getattr(tracker, "frame_id", -1)
+        tracker_changed = tracker is not self._last_action_tracker
+        new_action_frame = (
+            not tracker_changed
+            and isinstance(frame_id, int)
+            and frame_id >= 0
+            and frame_id != self._last_action_frame_id
+        )
+        if tracker_changed:
+            self._last_action_tracker  = tracker
+            self._last_action_frame_id = None
+            new_action_frame = isinstance(frame_id, int) and frame_id >= 0
 
         if frame is not None:
             try:
@@ -569,9 +601,15 @@ class UserInterface:
             except ValueError:
                 self.current_action = ActionType.NONE
 
-            # Execute the action immediately — no hold-to-confirm delay
+            # Dispatch at most once for each unique tracker frame.  Hand-loss
+            # cleanup is deliberately exempt so active modes are released even
+            # when the tracker repeats a no-hand result.
             if self.executor and self.executor.enabled:
-                self.executor.execute(action_val, landmarks)
+                if landmarks is None or gesture == "none":
+                    self.executor.execute("none", None)
+                elif new_action_frame:
+                    self.executor.execute(action_val, landmarks)
+                    self._last_action_frame_id = frame_id
 
             # Log frame data if session recording is active
             if self._logging and self._logger:
@@ -589,7 +627,7 @@ class UserInterface:
                 self._experiment_logger.record_frame(gesture=gesture, confidence=confidence)
 
             # Only re-render video when a new camera frame has actually arrived
-            fid = getattr(self.tracker, "frame_id", -1)
+            fid = getattr(tracker, "frame_id", -1)
             if fid != getattr(self, "_last_rendered_fid", -2):
                 self._last_rendered_fid = fid
                 self._display_frame(frame)

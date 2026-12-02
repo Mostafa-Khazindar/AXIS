@@ -88,6 +88,7 @@ class ActionExecutor:
 
         # Per-action cooldown timestamps
         self._last: dict[str, float] = {}
+        self._failsafe_latched = False
 
         # Dead-zone
         self._dead_zone = 0.003
@@ -119,11 +120,15 @@ class ActionExecutor:
             if self._drag_active and action != "drag":
                 try:
                     pyautogui.mouseUp()
+                except pyautogui.FailSafeException:
+                    self._disable_after_failsafe()
                 except Exception:
                     pass
                 self._drag_active = False
                 if self._mode == _Mode.DRAG:
                     self._mode = _Mode.NORMAL
+                if not self.enabled:
+                    return
 
             # If we were in scroll mode and action changed, reset scroll mode
             if self._mode == _Mode.SCROLL and action != "scroll_mode":
@@ -154,7 +159,33 @@ class ActionExecutor:
             }
             fn = dispatch.get(action)
             if fn:
-                fn()
+                try:
+                    fn()
+                except pyautogui.FailSafeException:
+                    self._disable_after_failsafe()
+
+    def _disable_after_failsafe(self) -> None:
+        """Latch the executor off and release any input state we can safely release."""
+        self.enabled = False
+        self._failsafe_latched = True
+        self._drag_active = False
+        self._mode = _Mode.NORMAL
+        self._scroll_anchor = None
+        self._zoom_anchor = None
+
+        # These calls may themselves raise while the pointer is in a fail-safe
+        # corner, so cleanup must never re-enable or mask the disabled state.
+        for release in (
+            lambda: pyautogui.mouseUp(),
+            lambda: pyautogui.keyUp("ctrl"),
+            lambda: pyautogui.keyUp("shift"),
+            lambda: pyautogui.keyUp("alt"),
+            lambda: pyautogui.keyUp("win"),
+        ):
+            try:
+                release()
+            except Exception:
+                pass
 
     def update_settings(self, smoothing: float = None, click_cooldown: float = None):
         with self._lock:
@@ -233,6 +264,8 @@ class ActionExecutor:
                 return
 
             pyautogui.moveTo(final_x, final_y, duration=0)
+        except pyautogui.FailSafeException:
+            self._disable_after_failsafe()
         except Exception:
             pass
 
@@ -241,6 +274,8 @@ class ActionExecutor:
         if self._cooldown("confirm", 0.6):
             try:
                 pyautogui.press("enter")
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -250,6 +285,8 @@ class ActionExecutor:
         if self._cooldown("click", self.click_cooldown):
             try:
                 pyautogui.click(button=button)
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -257,6 +294,8 @@ class ActionExecutor:
         if self._cooldown("click", self.click_cooldown):
             try:
                 pyautogui.doubleClick()
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -296,6 +335,8 @@ class ActionExecutor:
         if self._cooldown("scroll", 0.12):
             try:
                 pyautogui.scroll(direction * 3)
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -326,6 +367,9 @@ class ActionExecutor:
                     pyautogui.keyDown("ctrl")
                     pyautogui.scroll(direction * 2)
                     pyautogui.keyUp("ctrl")
+                except pyautogui.FailSafeException:
+                    self._disable_after_failsafe()
+                    return
                 except Exception:
                     pass
                 # Update anchor for continuous zoom
@@ -339,6 +383,8 @@ class ActionExecutor:
             if self._drag_active:
                 try:
                     pyautogui.mouseUp()
+                except pyautogui.FailSafeException:
+                    self._disable_after_failsafe()
                 except Exception:
                     pass
                 self._drag_active = False
@@ -350,8 +396,14 @@ class ActionExecutor:
             self._mode = _Mode.DRAG
             try:
                 pyautogui.mouseDown()
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
+                return
             except Exception:
                 pass
+
+        if not self.enabled:
+            return
 
         # Move while dragging (reuse cursor mapping logic)
         self._move_mouse(landmarks)
@@ -363,6 +415,8 @@ class ActionExecutor:
         if self._drag_active:
             try:
                 pyautogui.mouseUp()
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
             self._drag_active = False
@@ -378,6 +432,8 @@ class ActionExecutor:
             key = "volumeup" if direction == "up" else "volumedown"
             try:
                 pyautogui.press(key)
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -387,6 +443,8 @@ class ActionExecutor:
         if self._cooldown("switch_window", 1.2):
             try:
                 pyautogui.hotkey("alt", "tab")
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 
@@ -397,6 +455,8 @@ class ActionExecutor:
                     pyautogui.hotkey("ctrl", "tab")
                 else:
                     pyautogui.hotkey("ctrl", "shift", "tab")
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
             except Exception:
                 pass
 

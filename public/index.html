@@ -27,14 +27,56 @@
       <div class="hud" aria-label="Performance indicators"><div>FPS<strong id="fps">—</strong></div><div>LATENCY<strong id="latency">—</strong></div></div>
     </header>
 
+    <nav id="participantNav" class="role-nav participant-nav" aria-label="Participant sections" hidden>
+      <button class="role-nav-item active" data-participant-section="introduction"><span>01</span> ◉ INTRODUCTION</button>
+      <button class="role-nav-item" data-participant-section="guide"><span>02</span> ⌘ GUIDE</button>
+      <button class="role-nav-item" data-participant-section="practice"><span>03</span> ◎ PRACTICE</button>
+      <button class="role-nav-item" data-participant-section="test"><span>04</span> ▣ TEST</button>
+      <button class="role-nav-item" data-participant-section="survey"><span>05</span> □ SURVEY</button>
+    </nav>
+    <nav id="researchNav" class="role-nav researcher-nav" aria-label="Researcher sections" hidden>
+      <button class="role-nav-item active" data-research-section="overview">▦ OVERVIEW</button>
+      <button class="role-nav-item" data-research-section="participants">◉ PARTICIPANTS</button>
+      <button class="role-nav-item" data-research-section="hci">⌁ HCI ANALYSIS</button>
+      <button class="role-nav-item" data-research-section="ml">∿ ML PERFORMANCE</button>
+      <button class="role-nav-item" data-research-section="usability">□ USABILITY</button>
+      <button class="role-nav-item" data-research-section="export">⇩ DATA EXPORT</button>
+      <button class="role-nav-item diagnostic-link" data-research-section="diagnostic">⚙ LIVE DIAGNOSTIC</button>
+    </nav>
+
     <div id="notice" class="notice" role="status">Camera is stopped. Start the camera to request permission.</div>
 
-    <section id="participantIntro" class="participant-intro" hidden>
+    <section id="participantIntro" class="participant-intro participant-section" hidden>
       <div><span class="section-kicker">PARTICIPANT MODE / 01</span><h2>Welcome to AXIS</h2><p>AXIS translates hand gestures into browser-local interactions using your webcam. No video or raw camera frames are uploaded.</p></div>
       <label class="consent-line"><input id="consent" type="checkbox"> I understand the camera is processed locally and consent to continue with this prototype.</label>
     </section>
 
-    <section class="workspace" aria-label="AXIS live interface">
+    <section id="participantGuide" class="panel participant-guide participant-section" hidden>
+      <div class="panel-header">GESTURE GUIDE</div>
+      <div class="guide-grid"><div><strong>OPEN PALM</strong><span>Move the virtual cursor</span></div><div><strong>FIST</strong><span>Click / drag preview</span></div><div><strong>TWO FINGERS</strong><span>Scroll local content</span></div><div><strong>PINCH</strong><span>Zoom local content</span></div><div><strong>THUMB UP</strong><span>Switch panel</span></div><div><strong>OK SIGN</strong><span>Confirm locally</span></div></div>
+      <p class="empty-note">Practice and evaluation actions remain browser-local. Full W4 study guidance is not yet enabled.</p>
+    </section>
+
+    <section id="participantTestSection" class="panel participant-section participant-placeholder" hidden>
+      <div class="panel-header">HCI TEST / PREVIEW</div><h2>Guided evaluation is scheduled for W4</h2><p>Task definitions and measurement instrumentation are not presented as completed until the research protocol is approved.</p>
+    </section>
+
+    <section id="participantSurveySection" class="panel participant-section participant-placeholder" hidden>
+      <div class="panel-header">SUS QUESTIONNAIRE / PREVIEW</div><h2>Survey is scheduled for W4</h2><p>No participant responses are collected or stored in this prototype.</p>
+    </section>
+
+    <section id="researchDashboard" class="research-dashboard" hidden>
+      <div class="dashboard-heading"><div><span class="section-kicker">AXIS RESEARCH LAB</span><h2 id="researchSectionTitle">Overview</h2><p id="researchSectionDescription">Validated study data is not loaded. This dashboard is a UI separation only, not authorization.</p></div><span class="data-state">EMPTY STATE / NO DATA LOADED</span></div>
+      <div id="researchOverview" class="research-section-content">
+        <div class="summary-grid"><div class="summary-card"><span>PARTICIPANTS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>RECORDED TRIALS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>COMPLETED TRIALS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>TIMEOUTS</span><strong>—</strong><small>Not loaded</small></div></div>
+        <div class="dashboard-grid"><section class="dashboard-panel"><div class="panel-header">TASK OUTCOMES</div><div class="empty-chart">No validated participant records available.</div></section><section class="dashboard-panel"><div class="panel-header">HCI PERFORMANCE</div><div class="empty-chart">No measurements loaded. Results will appear after approved W4 collection.</div></section></div>
+        <div class="target-grid"><div class="target-card"><span>ACCURACY</span><strong>≥ 90%</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>FRAME RATE</span><strong>≥ 20 FPS</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>LATENCY</span><strong>≤ 100 MS</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>SUS</span><strong>≥ 70</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div></div>
+        <div class="research-filters"><span class="section-kicker">RESEARCH FILTERS</span><label>EXPERIMENT MODE<select><option>All modes</option></select></label><label>DEVICE TYPE<select><option>All devices</option></select></label><label>INPUT METHOD<select><option>All inputs</option></select></label><label>AXIS PLATFORM<select><option>Browser prototype</option></select></label></div>
+      </div>
+      <div id="researchEmptySection" class="research-empty" hidden><strong id="researchEmptyTitle">Section is ready for validated data</strong><p id="researchEmptyText">No participant data is loaded and no unapproved statistics are calculated.</p></div>
+    </section>
+
+    <section id="diagnosticWorkspace" class="workspace" aria-label="AXIS live interface">
       <section class="panel playground-panel">
         <div class="panel-header">GESTURE PLAYGROUND</div>
         <div class="playground-toolbar"><div><span class="section-kicker">ACTIVE PRACTICE</span><strong id="playgroundState">ACTIONS DISABLED</strong></div><div class="mode-tabs" role="tablist" aria-label="Practice mode"><button class="mode-tab active" data-play-mode="move">MOVE</button><button class="mode-tab" data-play-mode="click">CLICK</button><button class="mode-tab" data-play-mode="drag">DRAG</button><button class="mode-tab" data-play-mode="scroll">SCROLL</button><button class="mode-tab" data-play-mode="zoom">ZOOM</button></div><button id="enableActions" class="btn small">ENABLE ACTIONS</button><button id="emergencyStop" class="btn stop small">EMERGENCY STOP</button></div>
@@ -46,7 +88,7 @@
           <div class="zoom-card practice-zoom" id="zoomCard"><div class="zoom-content">ZOOM WORKSPACE<br><span>Pinch distance controls this local panel.</span></div></div>
           <div id="scrollArea" class="scroll-area practice-scroll"><div class="scroll-content"><p>SCROLL TASK / 01</p><p>Move with two fingers to navigate this content.</p><p>SCROLL TASK / 02</p><p>All browser actions remain inside this page.</p><p>SCROLL TASK / 03</p><p>AXIS preserves participant safety on hand loss.</p><p>SCROLL TASK / 04</p></div></div>
         </div>
-        <div class="action-readout"><span>FINAL GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>SOURCE <strong id="confidenceSource">—</strong></span></div>
+        <div class="action-readout participant-status-bar"><span>STATUS <strong id="participantStatus">READY</strong></span><span>GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>PROGRESS <strong id="participantProgress">01 / 05</strong></span><span class="researcher-only">SOURCE <strong id="confidenceSource">—</strong></span></div>
       </section>
 
       <aside class="sidebar">
@@ -71,7 +113,6 @@
       <div class="panel-header">TEST / GUIDED EVALUATION PREVIEW</div><div class="test-controls"><label>PARTICIPANT <input id="participantId" value="P01"></label><label>CONDITION <select id="condition"><option>gesture</option><option>mouse</option></select></label><label>TASK <select id="task"><option>Task 1: Pointing</option><option>Task 2: Target Clicking</option><option>Task 3: Document Scrolling</option><option>Task 5: Drag and Drop</option></select></label><label>TRIAL <input id="trial" type="number" min="1" value="1"></label></div><div class="test-metrics"><span>ELAPSED <strong id="testElapsed">0.00 s</strong></span><span>CURSOR PATH <strong id="testPath">0 px</strong></span><span>ERRORS <strong id="testErrors">0</strong></span></div><div class="test-buttons"><button id="startTrial" class="btn small">START TRIAL</button><button id="endTrial" class="btn small stop">END TRIAL</button></div><p class="camera-note">W3.1 preview only. Full participant logging and SUS remain scheduled for W4.</p>
     </section>
 
-    <nav class="bottom-nav" aria-label="AXIS navigation"><button class="nav-item active" data-nav="track">TRACK</button><button class="nav-item" data-nav="test">TEST</button><button class="nav-item" data-nav="guide">GUIDE</button><button class="nav-item" data-nav="results">RESULTS</button><button class="nav-item" data-nav="settings">SETTINGS</button><button class="nav-item" data-nav="home">HOME</button></nav>
   </main>
   <script src="./onnx/ort.min.js"></script><script type="module" src="./app.js"></script>
 </body>

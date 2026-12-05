@@ -1,0 +1,107 @@
+{
+  "original_model_sha256_before": "9d18b797b6035ad2f584a531c61e90ffb03975bc04b0d693a04f1308acaee480",
+  "original_model_sha256_after": "9d18b797b6035ad2f584a531c61e90ffb03975bc04b0d693a04f1308acaee480",
+  "original_model_unchanged": true,
+  "onnx_sha256": "edf377d1ff3bc6855fac59262b5b80746c13d85bcad12ad1f0220c3d9d809475",
+  "fixture_count": 18,
+  "classes": [
+    "fist",
+    "none",
+    "ok_sign",
+    "open_palm",
+    "peace",
+    "pinch",
+    "point",
+    "thumbs_up"
+  ],
+  "python_probability_shape": [
+    18,
+    8
+  ],
+  "onnx_probability_shape": [
+    18,
+    8
+  ],
+  "onnx_input": {
+    "name": "features",
+    "shape": "[None, 28]",
+    "type": "tensor(float)"
+  },
+  "onnx_outputs": [
+    {
+      "name": "label",
+      "shape": "[None]",
+      "type": "tensor(string)"
+    },
+    {
+      "name": "probabilities",
+      "shape": "[None, 8]",
+      "type": "tensor(float)"
+    }
+  ],
+  "class_agreement": 1.0,
+  "threshold_agreement": 1.0,
+  "max_abs_probability_difference": 1.9927406058606323e-07,
+  "python_predicted_classes": [
+    "fist",
+    "fist",
+    "none",
+    "none",
+    "ok_sign",
+    "ok_sign",
+    "open_palm",
+    "open_palm",
+    "peace",
+    "peace",
+    "pinch",
+    "pinch",
+    "point",
+    "point",
+    "thumbs_up",
+    "thumbs_up",
+    "none",
+    "none"
+  ],
+  "onnx_predicted_classes": [
+    "fist",
+    "fist",
+    "none",
+    "none",
+    "ok_sign",
+    "ok_sign",
+    "open_palm",
+    "open_palm",
+    "peace",
+    "peace",
+    "pinch",
+    "pinch",
+    "point",
+    "point",
+    "thumbs_up",
+    "thumbs_up",
+    "none",
+    "none"
+  ],
+  "zipmap_disabled": true,
+  "acceptance": {
+    "class_agreement_pass": true,
+    "threshold_agreement_pass": true,
+    "probability_tolerance_pass": true,
+    "model_unchanged_pass": true
+  },
+  "raw_output_summary": [
+    {
+      "shape": [
+        18
+      ],
+      "dtype": "object"
+    },
+    {
+      "shape": [
+        18,
+        8
+      ],
+      "dtype": "float32"
+    }
+  ]
+}

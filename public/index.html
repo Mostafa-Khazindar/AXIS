@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AXIS touchless gesture interface browser prototype">
+  <title>AXIS — Gesture Interface</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div><div class="brand">AXIS</div><div class="title">GESTURE INTERFACE</div></div>
+      <div class="hud" aria-label="Performance indicators">
+        <div>FPS<strong id="fps">—</strong></div>
+        <div>LATENCY<strong id="latency">—</strong></div>
+      </div>
+    </header>
+
+    <div id="notice" class="notice" role="status">Camera is stopped. Start the camera to request permission.</div>
+
+    <section class="workspace" aria-label="AXIS live interface">
+      <section class="panel camera-panel">
+        <div class="panel-header">CAMERA / LANDMARKS</div>
+        <div class="camera-stage">
+          <video id="camera" autoplay playsinline muted></video>
+          <canvas id="landmarks" aria-label="Detected hand landmarks"></canvas>
+        </div>
+        <p class="camera-note">Processing stays in this browser. No frames, recordings, or images are uploaded or stored.</p>
+      </section>
+
+      <section class="panel center-panel">
+        <div class="panel-header" style="width:100%">AXIS / LIVE RADAR</div>
+        <div class="radar" aria-label="Animated tracking radar"><div class="radar-grid"></div><div class="radar-sweep"></div><div class="radar-dot"></div></div>
+        <div class="center-copy">Raw SVM output is diagnostic in W2.<br>Gesture actions and virtual cursor are reserved for W3.</div>
+        <div class="controls"><button id="start" class="btn">START CAMERA</button><button id="stop" class="btn stop" disabled>STOP CAMERA</button></div>
+      </section>
+
+      <section class="panel status-panel">
+        <div class="panel-header">TRACKING STATUS</div>
+        <div class="status-block"><div class="label">System</div><div id="trackingStatus" class="value cyan">IDLE</div><div id="trackingDetail" class="subvalue">Waiting for camera permission.</div></div>
+        <div class="status-block"><div class="label">Raw SVM prediction</div><div id="gesture" class="value pink">none</div><div id="confidence" class="subvalue">Confidence —</div></div>
+        <div class="status-block"><div class="label">Feature contract</div><div id="featureStatus" class="value yellow">28 FEATURES</div><div id="parityStatus" class="subvalue">Loading W1 parity reference…</div></div>
+        <div class="diagnostic">DIAGNOSTIC ONLY — no desktop actions are enabled in W2.</div>
+      </section>
+    </section>
+
+    <nav class="bottom-nav" aria-label="AXIS navigation">
+      <button class="nav-item active">TRACK</button><button class="nav-item">ACTIONS</button><button class="nav-item">LOG</button><button class="nav-item">TEST</button><button class="nav-item">SUS</button><button class="nav-item">GUIDE</button><button class="nav-item">MENU</button>
+    </nav>
+  </main>
+  <script src="./onnx/ort.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

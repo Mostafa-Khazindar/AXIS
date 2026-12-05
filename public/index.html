@@ -8,66 +8,71 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <main class="app-shell">
+  <section id="landingView" class="landing-view">
+    <div class="landing-mark">AXIS</div>
+    <p class="landing-kicker">GESTURE INTERFACE / BROWSER PROTOTYPE</p>
+    <h1>Touchless interaction,<br><span>made measurable.</span></h1>
+    <p class="landing-copy">Use a standard webcam to explore AXIS gesture recognition and browser-local interaction. Camera processing remains on this device.</p>
+    <div class="entry-grid">
+      <button class="entry-card" data-enter-mode="participant"><span class="entry-number">01</span><strong>PARTICIPANT MODE</strong><small>Guided introduction, gesture practice, HCI preview, and SUS preparation.</small><span class="entry-action">ENTER PARTICIPANT MODE →</span></button>
+      <button class="entry-card researcher-card" data-enter-mode="researcher"><span class="entry-number">02</span><strong>RESEARCHER MODE</strong><small>Live tracking, action playground, test configuration, diagnostics, and export areas.</small><span class="entry-action">ENTER RESEARCHER MODE →</span></button>
+    </div>
+    <p class="landing-note">W4 participant persistence, submission, and SUS storage are clearly marked as unfinished.</p>
+  </section>
+
+  <main id="appView" class="app-shell" hidden>
     <header class="topbar">
-      <div><div class="brand">AXIS</div><div class="title">GESTURE INTERFACE</div></div>
-      <div class="hud" aria-label="Performance indicators">
-        <div>FPS<strong id="fps">—</strong></div>
-        <div>LATENCY<strong id="latency">—</strong></div>
-      </div>
+      <button id="homeButton" class="brand-button" aria-label="Return to AXIS landing page"><span class="brand">AXIS</span><span class="title">GESTURE INTERFACE</span></button>
+      <div class="mode-badge"><span id="modeLabel">RESEARCHER MODE</span><small>UI separation only · no authorization</small></div>
+      <div class="hud" aria-label="Performance indicators"><div>FPS<strong id="fps">—</strong></div><div>LATENCY<strong id="latency">—</strong></div></div>
     </header>
 
     <div id="notice" class="notice" role="status">Camera is stopped. Start the camera to request permission.</div>
 
+    <section id="participantIntro" class="participant-intro" hidden>
+      <div><span class="section-kicker">PARTICIPANT MODE / 01</span><h2>Welcome to AXIS</h2><p>AXIS translates hand gestures into browser-local interactions using your webcam. No video or raw camera frames are uploaded.</p></div>
+      <label class="consent-line"><input id="consent" type="checkbox"> I understand the camera is processed locally and consent to continue with this prototype.</label>
+    </section>
+
     <section class="workspace" aria-label="AXIS live interface">
       <section class="panel playground-panel">
         <div class="panel-header">GESTURE PLAYGROUND</div>
-        <div class="playground-toolbar"><span id="playgroundState">ACTIONS DISABLED</span><button id="enableActions" class="btn small">ENABLE ACTIONS</button><button id="emergencyStop" class="btn stop small">EMERGENCY STOP</button></div>
-        <div id="playground" class="playground" tabindex="0" aria-label="Gesture interaction playground">
-          <div class="play-target target-one">HOVER TARGET</div><div class="play-target target-two">CLICK TARGET</div>
+        <div class="playground-toolbar"><div><span class="section-kicker">ACTIVE PRACTICE</span><strong id="playgroundState">ACTIONS DISABLED</strong></div><div class="mode-tabs" role="tablist" aria-label="Practice mode"><button class="mode-tab active" data-play-mode="move">MOVE</button><button class="mode-tab" data-play-mode="click">CLICK</button><button class="mode-tab" data-play-mode="drag">DRAG</button><button class="mode-tab" data-play-mode="scroll">SCROLL</button><button class="mode-tab" data-play-mode="zoom">ZOOM</button></div><button id="enableActions" class="btn small">ENABLE ACTIONS</button><button id="emergencyStop" class="btn stop small">EMERGENCY STOP</button></div>
+        <div id="playground" class="playground mode-move" tabindex="0" aria-label="Gesture interaction playground">
+          <div class="play-target target-one practice-move">MOVE TARGET</div>
+          <div class="play-target target-two practice-click">CLICK TARGET</div>
           <div id="virtualCursor" class="virtual-cursor" aria-hidden="true"></div>
-          <div id="dragObject" class="drag-object" draggable="false">DRAG</div>
-          <div id="dragTarget" class="drag-target">DROP ZONE</div>
-          <div class="zoom-card" id="zoomCard"><div class="zoom-content">ZOOM WORKSPACE<br><span>Pinch distance controls this local panel.</span></div></div>
-          <div id="scrollArea" class="scroll-area"><div class="scroll-content"><p>SCROLL TASK / 01</p><p>Move with two fingers to navigate this content.</p><p>SCROLL TASK / 02</p><p>All browser actions remain inside this page.</p><p>SCROLL TASK / 03</p><p>AXIS preserves participant safety on hand loss.</p><p>SCROLL TASK / 04</p></div></div>
+          <div id="dragObject" class="drag-object practice-drag" draggable="false">DRAG</div><div id="dragTarget" class="drag-target practice-drag">DROP ZONE</div>
+          <div class="zoom-card practice-zoom" id="zoomCard"><div class="zoom-content">ZOOM WORKSPACE<br><span>Pinch distance controls this local panel.</span></div></div>
+          <div id="scrollArea" class="scroll-area practice-scroll"><div class="scroll-content"><p>SCROLL TASK / 01</p><p>Move with two fingers to navigate this content.</p><p>SCROLL TASK / 02</p><p>All browser actions remain inside this page.</p><p>SCROLL TASK / 03</p><p>AXIS preserves participant safety on hand loss.</p><p>SCROLL TASK / 04</p></div></div>
         </div>
         <div class="action-readout"><span>FINAL GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>SOURCE <strong id="confidenceSource">—</strong></span></div>
       </section>
 
       <aside class="sidebar">
-      <section class="panel camera-panel">
-        <div class="panel-header">CAMERA / LANDMARKS</div>
-        <div class="camera-stage">
-          <video id="camera" autoplay playsinline muted></video>
-          <canvas id="landmarks" aria-label="Detected hand landmarks"></canvas>
-        </div>
-        <p class="camera-note">Processing stays in this browser. No frames, recordings, or images are uploaded or stored.</p>
-        <div class="controls"><button id="start" class="btn">START CAMERA</button><button id="stop" class="btn stop" disabled>STOP CAMERA</button></div>
-      </section>
-      <section class="panel status-panel">
-        <div class="panel-header">TRACKING STATUS</div>
-        <div class="status-block"><div class="label">System</div><div id="trackingStatus" class="value cyan">IDLE</div><div id="trackingDetail" class="subvalue">Waiting for camera permission.</div></div>
-        <div class="status-block"><div class="label">Raw SVM prediction</div><div id="gesture" class="value pink">none</div><div id="confidence" class="subvalue">Confidence —</div></div>
-        <div class="status-block"><div class="label">Final hybrid decision</div><div id="hybridGesture" class="value cyan">none</div><div id="hybridConfidence" class="subvalue">Waiting for a stable gesture.</div></div>
-        <div class="status-block"><div class="label">Feature contract</div><div id="featureStatus" class="value yellow">28 FEATURES</div><div id="parityStatus" class="subvalue">Loading W1 parity reference…</div></div>
-        <div class="diagnostic">BROWSER-LOCAL ACTIONS ONLY — no operating-system input is enabled.</div>
-      </section>
+        <section class="panel camera-panel">
+          <div class="panel-header">CAMERA / LANDMARKS</div><div class="camera-stage"><video id="camera" autoplay playsinline muted></video><canvas id="landmarks" aria-label="Detected hand landmarks"></canvas></div>
+          <p class="camera-note">Processing stays in this browser. No frames, recordings, or images are uploaded or stored.</p><div class="controls"><button id="start" class="btn">START CAMERA</button><button id="stop" class="btn stop" disabled>STOP CAMERA</button></div>
+        </section>
+        <section class="panel status-panel">
+          <div class="panel-header">TRACKING STATUS</div>
+          <div class="status-block"><div class="label">System</div><div id="trackingStatus" class="value cyan">IDLE</div><div id="trackingDetail" class="subvalue">Waiting for camera permission.</div></div>
+          <div class="status-block researcher-only"><div class="label">Raw SVM prediction</div><div id="gesture" class="value pink">none</div><div id="confidence" class="subvalue">Confidence —</div></div>
+          <div class="status-block"><div class="label">Final hybrid decision</div><div id="hybridGesture" class="value cyan">none</div><div id="hybridConfidence" class="subvalue">Waiting for a stable gesture.</div></div>
+          <div class="status-block researcher-only"><div class="label">Feature contract</div><div id="featureStatus" class="value yellow">28 FEATURES</div><div id="parityStatus" class="subvalue">Loading W1 parity reference…</div></div>
+          <div class="diagnostic researcher-only">BROWSER-LOCAL ACTIONS ONLY — no operating-system input is enabled.</div>
+        </section>
       </aside>
     </section>
 
-    <section class="panel test-panel" id="testPanel" hidden>
-      <div class="panel-header">TEST / GUIDED EVALUATION PREVIEW</div>
-      <div class="test-controls"><label>PARTICIPANT <input id="participantId" value="P01"></label><label>CONDITION <select id="condition"><option>gesture</option><option>mouse</option></select></label><label>TASK <select id="task"><option>Task 1: Pointing</option><option>Task 2: Target Clicking</option><option>Task 3: Document Scrolling</option><option>Task 5: Drag and Drop</option></select></label><label>TRIAL <input id="trial" type="number" min="1" value="1"></label></div>
-      <div class="test-metrics"><span>ELAPSED <strong id="testElapsed">0.00 s</strong></span><span>CURSOR PATH <strong id="testPath">0 px</strong></span><span>ERRORS <strong id="testErrors">0</strong></span></div>
-      <div class="test-buttons"><button id="startTrial" class="btn small">START TRIAL</button><button id="endTrial" class="btn small stop">END TRIAL</button></div>
-      <p class="camera-note">W3 preview only. Full participant logging and SUS remain scheduled for W4.</p>
+    <section id="participantSteps" class="participant-steps" hidden><button class="step active">01 INTRODUCTION</button><button class="step">02 GESTURE GUIDE</button><button class="step">03 PLAYGROUND</button><button class="step">04 HCI TEST</button><button class="step">05 SUS</button><button class="step unfinished">06 RESULTS / W4</button></section>
+
+    <section class="panel test-panel researcher-only" id="testPanel" hidden>
+      <div class="panel-header">TEST / GUIDED EVALUATION PREVIEW</div><div class="test-controls"><label>PARTICIPANT <input id="participantId" value="P01"></label><label>CONDITION <select id="condition"><option>gesture</option><option>mouse</option></select></label><label>TASK <select id="task"><option>Task 1: Pointing</option><option>Task 2: Target Clicking</option><option>Task 3: Document Scrolling</option><option>Task 5: Drag and Drop</option></select></label><label>TRIAL <input id="trial" type="number" min="1" value="1"></label></div><div class="test-metrics"><span>ELAPSED <strong id="testElapsed">0.00 s</strong></span><span>CURSOR PATH <strong id="testPath">0 px</strong></span><span>ERRORS <strong id="testErrors">0</strong></span></div><div class="test-buttons"><button id="startTrial" class="btn small">START TRIAL</button><button id="endTrial" class="btn small stop">END TRIAL</button></div><p class="camera-note">W3.1 preview only. Full participant logging and SUS remain scheduled for W4.</p>
     </section>
 
-    <nav class="bottom-nav" aria-label="AXIS navigation">
-      <button class="nav-item active">TRACK</button><button class="nav-item">ACTIONS</button><button class="nav-item">LOG</button><button class="nav-item">TEST</button><button class="nav-item">SUS</button><button class="nav-item">GUIDE</button><button class="nav-item">MENU</button>
-    </nav>
+    <nav class="bottom-nav" aria-label="AXIS navigation"><button class="nav-item active" data-nav="track">TRACK</button><button class="nav-item" data-nav="test">TEST</button><button class="nav-item" data-nav="guide">GUIDE</button><button class="nav-item" data-nav="results">RESULTS</button><button class="nav-item" data-nav="settings">SETTINGS</button><button class="nav-item" data-nav="home">HOME</button></nav>
   </main>
-  <script src="./onnx/ort.min.js"></script>
-  <script type="module" src="./app.js"></script>
+  <script src="./onnx/ort.min.js"></script><script type="module" src="./app.js"></script>
 </body>
 </html>

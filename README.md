@@ -1,4 +1,4 @@
-# AXIS Web — W2 prototype
+# AXIS Web — W3 interactive prototype
 
 Private browser prototype for AXIS. This workspace is separate from `AXIS_Shared_Baseline` and does not contain participant records, academic documents, private datasets, desktop logs, or the Python pickle model.
 
@@ -22,8 +22,10 @@ Open `http://127.0.0.1:8780/`.
 - Processed FPS and inference latency indicators.
 - W1 fixture feature-parity self-check.
 - Original AXIS visual structure and navigation labels.
+- Browser-local hybrid recognition, virtual cursor, click/context/scroll/zoom/panel/confirm actions, drag preview, explicit action enable/disable, and emergency stop.
+- W3 controller tests at `http://127.0.0.1:8780/w3-tests.html`.
 
-Gesture actions, virtual cursor, hybrid recognition, transition gating, and HCI evaluation execution are intentionally marked for W3/W4.
+Full participant logging, CSV persistence, and SUS remain scheduled for W4. The TEST panel is a local interaction preview only.
 
 ## Pinned runtime assets
 

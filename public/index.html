@@ -20,6 +20,21 @@
     <div id="notice" class="notice" role="status">Camera is stopped. Start the camera to request permission.</div>
 
     <section class="workspace" aria-label="AXIS live interface">
+      <section class="panel playground-panel">
+        <div class="panel-header">GESTURE PLAYGROUND</div>
+        <div class="playground-toolbar"><span id="playgroundState">ACTIONS DISABLED</span><button id="enableActions" class="btn small">ENABLE ACTIONS</button><button id="emergencyStop" class="btn stop small">EMERGENCY STOP</button></div>
+        <div id="playground" class="playground" tabindex="0" aria-label="Gesture interaction playground">
+          <div class="play-target target-one">HOVER TARGET</div><div class="play-target target-two">CLICK TARGET</div>
+          <div id="virtualCursor" class="virtual-cursor" aria-hidden="true"></div>
+          <div id="dragObject" class="drag-object" draggable="false">DRAG</div>
+          <div id="dragTarget" class="drag-target">DROP ZONE</div>
+          <div class="zoom-card" id="zoomCard"><div class="zoom-content">ZOOM WORKSPACE<br><span>Pinch distance controls this local panel.</span></div></div>
+          <div id="scrollArea" class="scroll-area"><div class="scroll-content"><p>SCROLL TASK / 01</p><p>Move with two fingers to navigate this content.</p><p>SCROLL TASK / 02</p><p>All browser actions remain inside this page.</p><p>SCROLL TASK / 03</p><p>AXIS preserves participant safety on hand loss.</p><p>SCROLL TASK / 04</p></div></div>
+        </div>
+        <div class="action-readout"><span>FINAL GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>SOURCE <strong id="confidenceSource">—</strong></span></div>
+      </section>
+
+      <aside class="sidebar">
       <section class="panel camera-panel">
         <div class="panel-header">CAMERA / LANDMARKS</div>
         <div class="camera-stage">
@@ -27,22 +42,25 @@
           <canvas id="landmarks" aria-label="Detected hand landmarks"></canvas>
         </div>
         <p class="camera-note">Processing stays in this browser. No frames, recordings, or images are uploaded or stored.</p>
-      </section>
-
-      <section class="panel center-panel">
-        <div class="panel-header" style="width:100%">AXIS / LIVE RADAR</div>
-        <div class="radar" aria-label="Animated tracking radar"><div class="radar-grid"></div><div class="radar-sweep"></div><div class="radar-dot"></div></div>
-        <div class="center-copy">Raw SVM output is diagnostic in W2.<br>Gesture actions and virtual cursor are reserved for W3.</div>
         <div class="controls"><button id="start" class="btn">START CAMERA</button><button id="stop" class="btn stop" disabled>STOP CAMERA</button></div>
       </section>
-
       <section class="panel status-panel">
         <div class="panel-header">TRACKING STATUS</div>
         <div class="status-block"><div class="label">System</div><div id="trackingStatus" class="value cyan">IDLE</div><div id="trackingDetail" class="subvalue">Waiting for camera permission.</div></div>
         <div class="status-block"><div class="label">Raw SVM prediction</div><div id="gesture" class="value pink">none</div><div id="confidence" class="subvalue">Confidence —</div></div>
+        <div class="status-block"><div class="label">Final hybrid decision</div><div id="hybridGesture" class="value cyan">none</div><div id="hybridConfidence" class="subvalue">Waiting for a stable gesture.</div></div>
         <div class="status-block"><div class="label">Feature contract</div><div id="featureStatus" class="value yellow">28 FEATURES</div><div id="parityStatus" class="subvalue">Loading W1 parity reference…</div></div>
-        <div class="diagnostic">DIAGNOSTIC ONLY — no desktop actions are enabled in W2.</div>
+        <div class="diagnostic">BROWSER-LOCAL ACTIONS ONLY — no operating-system input is enabled.</div>
       </section>
+      </aside>
+    </section>
+
+    <section class="panel test-panel" id="testPanel" hidden>
+      <div class="panel-header">TEST / GUIDED EVALUATION PREVIEW</div>
+      <div class="test-controls"><label>PARTICIPANT <input id="participantId" value="P01"></label><label>CONDITION <select id="condition"><option>gesture</option><option>mouse</option></select></label><label>TASK <select id="task"><option>Task 1: Pointing</option><option>Task 2: Target Clicking</option><option>Task 3: Document Scrolling</option><option>Task 5: Drag and Drop</option></select></label><label>TRIAL <input id="trial" type="number" min="1" value="1"></label></div>
+      <div class="test-metrics"><span>ELAPSED <strong id="testElapsed">0.00 s</strong></span><span>CURSOR PATH <strong id="testPath">0 px</strong></span><span>ERRORS <strong id="testErrors">0</strong></span></div>
+      <div class="test-buttons"><button id="startTrial" class="btn small">START TRIAL</button><button id="endTrial" class="btn small stop">END TRIAL</button></div>
+      <p class="camera-note">W3 preview only. Full participant logging and SUS remain scheduled for W4.</p>
     </section>
 
     <nav class="bottom-nav" aria-label="AXIS navigation">

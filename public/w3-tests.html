@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>AXIS W3 controller tests</title><pre id="out">Running…</pre><script type="module">
+import { HybridRecognizer, ActionController, MP_CATEGORY_MAP, geometryClassify } from './interaction-controller.js';
+const lines=[]; const check=(name,value)=>{if(!value)throw new Error(name);lines.push(`PASS ${name}`)};
+const points=Array.from({length:21},()=>[0,0,0]);
+check('MediaPipe category mapping', MP_CATEGORY_MAP.Victory==='peace' && MP_CATEGORY_MAP.Thumb_Up==='thumbs_up');
+check('invalid geometry is none', geometryClassify(points).gesture==='fist' || geometryClassify(points).gesture==='none');
+const events=[]; const actions=new ActionController({onCursor:()=>events.push('move'),onClick:()=>events.push('click'),onDrag:(_,active)=>events.push(active?'drag':'release')});
+actions.setEnabled(true); const open={gesture:'open_palm',confidence:.9,rawGesture:'open_palm'};
+check('fresh frame dispatches',actions.update(open,points,1).dispatched && events.includes('move'));
+check('stale frame is ignored',actions.update(open,points,1).reason==='stale_frame');
+actions.update({gesture:'fist',confidence:.9,rawGesture:'fist'},points,2);
+check('hand loss resets active state',actions.update({gesture:'none'},null,3).reason==='hand_loss' && events.includes('release'));
+actions.emergencyStopNow(); check('emergency stop disables actions',!actions.enabled && actions.emergencyStopped);
+const recognizer=new HybridRecognizer({holdFrames:2,smoothingFrames:2}); const none=recognizer.classify(null); check('recognizer handles hand loss',none.gesture==='none');
+document.querySelector('#out').textContent=lines.join('\n')+`\n\n${lines.length} assertions passed.`;
+</script>

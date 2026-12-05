@@ -22,7 +22,7 @@
 
   <main id="appView" class="app-shell" hidden>
     <header class="topbar">
-      <button id="homeButton" class="brand-button" aria-label="Return to AXIS landing page"><span class="brand">AXIS</span><span class="title">GESTURE INTERFACE</span></button>
+      <button id="homeButton" class="brand-button" aria-label="Return to AXIS landing page"><span class="brand">AXIS</span><span class="title">GESTURE INTERFACE</span><span class="home-label">⌂ HOME</span></button>
       <div class="mode-badge"><span id="modeLabel">RESEARCHER MODE</span><small>UI separation only · no authorization</small></div>
       <div class="hud" aria-label="Performance indicators"><div>FPS<strong id="fps">—</strong></div><div>LATENCY<strong id="latency">—</strong></div></div>
     </header>
@@ -48,7 +48,7 @@
 
     <section id="participantIntro" class="participant-intro participant-section" hidden>
       <div><span class="section-kicker">PARTICIPANT MODE / 01</span><h2>Welcome to AXIS</h2><p>AXIS translates hand gestures into browser-local interactions using your webcam. No video or raw camera frames are uploaded.</p></div>
-      <label class="consent-line"><input id="consent" type="checkbox"> I understand the camera is processed locally and consent to continue with this prototype.</label>
+      <label class="consent-line"><input id="cameraConsent" type="checkbox"> I understand that camera processing stays local to this browser.</label>
     </section>
 
     <section id="participantGuide" class="panel participant-guide participant-section" hidden>
@@ -71,7 +71,7 @@
         <div class="summary-grid"><div class="summary-card"><span>PARTICIPANTS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>RECORDED TRIALS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>COMPLETED TRIALS</span><strong>—</strong><small>Not loaded</small></div><div class="summary-card"><span>TIMEOUTS</span><strong>—</strong><small>Not loaded</small></div></div>
         <div class="dashboard-grid"><section class="dashboard-panel"><div class="panel-header">TASK OUTCOMES</div><div class="empty-chart">No validated participant records available.</div></section><section class="dashboard-panel"><div class="panel-header">HCI PERFORMANCE</div><div class="empty-chart">No measurements loaded. Results will appear after approved W4 collection.</div></section></div>
         <div class="target-grid"><div class="target-card"><span>ACCURACY</span><strong>≥ 90%</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>FRAME RATE</span><strong>≥ 20 FPS</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>LATENCY</span><strong>≤ 100 MS</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div><div class="target-card"><span>SUS</span><strong>≥ 70</strong><small>TARGET — NOT AN ACHIEVED RESULT</small></div></div>
-        <div class="research-filters"><span class="section-kicker">RESEARCH FILTERS</span><label>EXPERIMENT MODE<select><option>All modes</option></select></label><label>DEVICE TYPE<select><option>All devices</option></select></label><label>INPUT METHOD<select><option>All inputs</option></select></label><label>AXIS PLATFORM<select><option>Browser prototype</option></select></label></div>
+        <div class="research-filters"><span class="section-kicker">RESEARCH FILTERS</span><label>EXPERIMENT MODE<select><option>All modes</option></select></label><label>DEVICE TYPE<select><option>All devices</option></select></label><label>INPUT METHOD<select><option>All inputs</option></select></label><label>PLATFORM<select><option>Browser prototype</option></select></label><label>TASK<select><option>All tasks</option></select></label><label>MODEL / SYSTEM<select><option>Current prototype</option></select></label><label>DATE<select><option>All dates</option></select></label><label>PARTICIPANT / SESSION<select><option>All records</option></select></label><label>DATA SOURCE<select><option>None loaded</option></select></label></div>
       </div>
       <div id="researchEmptySection" class="research-empty" hidden><strong id="researchEmptyTitle">Section is ready for validated data</strong><p id="researchEmptyText">No participant data is loaded and no unapproved statistics are calculated.</p></div>
     </section>
@@ -88,7 +88,6 @@
           <div class="zoom-card practice-zoom" id="zoomCard"><div class="zoom-content">ZOOM WORKSPACE<br><span>Pinch distance controls this local panel.</span></div></div>
           <div id="scrollArea" class="scroll-area practice-scroll"><div class="scroll-content"><p>SCROLL TASK / 01</p><p>Move with two fingers to navigate this content.</p><p>SCROLL TASK / 02</p><p>All browser actions remain inside this page.</p><p>SCROLL TASK / 03</p><p>AXIS preserves participant safety on hand loss.</p><p>SCROLL TASK / 04</p></div></div>
         </div>
-        <div class="action-readout participant-status-bar"><span>STATUS <strong id="participantStatus">READY</strong></span><span>GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>PROGRESS <strong id="participantProgress">01 / 05</strong></span><span class="researcher-only">SOURCE <strong id="confidenceSource">—</strong></span></div>
       </section>
 
       <aside class="sidebar">
@@ -106,6 +105,8 @@
         </section>
       </aside>
     </section>
+
+    <div id="participantStatusBar" class="action-readout participant-status-bar" hidden><span>STATUS <strong id="participantStatus">READY</strong></span><span>GESTURE <strong id="finalGesture">none</strong></span><span>ACTION <strong id="activeAction">none</strong></span><span>PROGRESS <strong id="participantProgress">01 / 05</strong></span><span class="researcher-only">SOURCE <strong id="confidenceSource">—</strong></span></div>
 
     <section id="participantSteps" class="participant-steps" hidden><button class="step active">01 INTRODUCTION</button><button class="step">02 GESTURE GUIDE</button><button class="step">03 PLAYGROUND</button><button class="step">04 HCI TEST</button><button class="step">05 SUS</button><button class="step unfinished">06 RESULTS / W4</button></section>
 

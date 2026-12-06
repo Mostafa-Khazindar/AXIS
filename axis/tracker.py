@@ -360,16 +360,22 @@ class HandTracker:
             return cv2.cvtColor(cv2.merge((l_chan, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
         return bgr_frame
 
+    @staticmethod
+    def _prepare_inference_frame(frame, max_w: int = 640, max_h: int = 480):
+        """Downscale proportionally only when larger than max bounds so 640x480 is never squashed to 640x360."""
+        h, w = frame.shape[:2]
+        if w <= max_w and h <= max_h:
+            return frame
+        scale = min(max_w / float(w), max_h / float(h))
+        new_w = max(1, int(round(w * scale)))
+        new_h = max(1, int(round(h * scale)))
+        return cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+
     # ── Background processing loop ────────────────────────────────────────────
 
     def _loop(self):
         fps_buf   = deque(maxlen=30)
         fps_sum   = 0.0     # rolling sum avoids re-summing the deque every frame
-
-        # Pre-compute the target size for MediaPipe processing.
-        # MediaPipe Hands works well at 640x360; feeding it the full
-        # 1280x720 frame costs ~2x more inference time for no accuracy gain.
-        _MP_W, _MP_H = 640, 360
 
         last_frame_time = time.perf_counter()
 
@@ -392,14 +398,10 @@ class HandTracker:
             if self.brightness != 0 or self.contrast != 1.0:
                 frame = cv2.convertScaleAbs(frame, alpha=self.contrast, beta=self.brightness)
 
-            # Downscale for MediaPipe — much faster inference, same accuracy.
-            # Landmarks are normalised [0,1] so the resolution doesn't affect
-            # downstream coordinate values.
+            # Downscale proportionally when larger than 640x480 so standard 4:3
+            # webcams are not distorted; landmarks remain normalised [0,1].
             h, w = frame.shape[:2]
-            if w > _MP_W or h > _MP_H:
-                mp_frame = cv2.resize(frame, (_MP_W, _MP_H), interpolation=cv2.INTER_LINEAR)
-            else:
-                mp_frame = frame
+            mp_frame = self._prepare_inference_frame(frame)
 
             mp_frame = self._normalize_low_light(mp_frame)
             rgb = cv2.cvtColor(mp_frame, cv2.COLOR_BGR2RGB)

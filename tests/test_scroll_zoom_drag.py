@@ -334,6 +334,18 @@ class ScrollZoomDragPinpointTests(unittest.TestCase):
         self.assertFalse(ui._fist_drag_active)
         self.assertEqual(executor.calls[-1], ("none", None))
 
+    def test_prepare_inference_frame_preserves_aspect_ratio(self):
+        import numpy as np
+        from axis.tracker import HandTracker
+
+        frame_480 = np.zeros((480, 640, 3), dtype=np.uint8)
+        out_480 = HandTracker._prepare_inference_frame(frame_480)
+        self.assertIs(out_480, frame_480)
+
+        frame_720 = np.zeros((720, 1280, 3), dtype=np.uint8)
+        out_720 = HandTracker._prepare_inference_frame(frame_720)
+        self.assertEqual(out_720.shape, (360, 640, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

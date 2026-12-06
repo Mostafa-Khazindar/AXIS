@@ -343,11 +343,18 @@ class HandTracker:
             return False
 
     def _normalize_low_light(self, bgr_frame):
-        """Automatically boost contrast on dim or backlit frames without touching normal lighting."""
+        """Automatically boost dim or backlit frames without touching normal lighting."""
         sample_gray = cv2.cvtColor(bgr_frame[::8, ::8], cv2.COLOR_BGR2GRAY)
-        mean_luma, std_luma = cv2.meanStdDev(sample_gray)
-        if float(mean_luma[0][0]) < 85.0 or float(std_luma[0][0]) < 32.0:
-            lab = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2LAB)
+        mean_luma_arr, std_luma_arr = cv2.meanStdDev(sample_gray)
+        mean_luma = float(mean_luma_arr[0][0])
+        std_luma = float(std_luma_arr[0][0])
+        if mean_luma < 85.0 or std_luma < 32.0:
+            work = bgr_frame
+            if mean_luma < 75.0 and std_luma >= 2.0:
+                gamma = max(0.35, min(1.0, float(np.log(110.0 / 255.0) / np.log(max(mean_luma, 8.0) / 255.0))))
+                lut = np.array([min(255, int(((i / 255.0) ** gamma) * 255.0 + 0.5)) for i in range(256)], dtype=np.uint8)
+                work = cv2.LUT(work, lut)
+            lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB)
             l_chan, a_chan, b_chan = cv2.split(lab)
             l_chan = self._clahe.apply(l_chan)
             return cv2.cvtColor(cv2.merge((l_chan, a_chan, b_chan)), cv2.COLOR_LAB2BGR)

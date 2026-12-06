@@ -402,7 +402,8 @@ class HandTracker:
             mp_conf    = 0.0
             detected   = False
 
-            self._ts_ms = int(time.perf_counter() * 1000)
+            now_ms = int(time.perf_counter() * 1000)
+            self._ts_ms = now_ms if now_ms > self._ts_ms else (self._ts_ms + 1)
 
             # ── Detection (on the smaller frame) ─────────────────────────────
             if _HAS_GESTURE_REC:

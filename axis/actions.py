@@ -532,6 +532,19 @@ class ActionExecutor:
             self._drag_active = True
             self._mode = _Mode.DRAG
             try:
+                # If promoting straight out of a left click, nudge outside Windows'
+                # double-click tolerance box (~4 px) before pressing mouseDown.
+                if time.time() - self._last.get("click", 0.0) < 0.60:
+                    cx, cy = pyautogui.position()
+                    anchor = landmarks[self._IDX_PALM]
+                    cam_x = anchor[0] if getattr(self, "mirror", True) else (1.0 - anchor[0])
+                    tx = float(np.clip((cam_x - self._cam_min) / self._cam_span, 0.0, 1.0)) * self._screen_w
+                    dx = 6 if tx >= cx else -6
+                    m = 6
+                    nx = int(np.clip(cx + dx, m, self._screen_w - m))
+                    if abs(nx - cx) < 6:
+                        nx = int(np.clip(cx - dx, m, self._screen_w - m))
+                    pyautogui.moveTo(nx, int(np.clip(cy, m, self._screen_h - m)), duration=0)
                 pyautogui.mouseDown()
             except pyautogui.FailSafeException:
                 self._disable_after_failsafe()

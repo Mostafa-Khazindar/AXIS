@@ -21,7 +21,9 @@ class _FakePyAutoGUI:
         self.keys_down = []
         self.keys_up = []
         self.mouse_downs = 0
+        self.mouse_down_positions = []
         self.mouse_ups = 0
+        self.clicks = []
         self.raise_on_scroll = False
 
     def size(self):
@@ -47,9 +49,13 @@ class _FakePyAutoGUI:
 
     def mouseDown(self):
         self.mouse_downs += 1
+        self.mouse_down_positions.append(self.cursor)
 
     def mouseUp(self):
         self.mouse_ups += 1
+
+    def click(self, button="left"):
+        self.clicks.append((button, self.cursor))
 
 
 class _Value:
@@ -268,6 +274,32 @@ class ScrollZoomDragPinpointTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(resolved))
         self.assertEqual(os.path.basename(resolved), "gesture_recognizer.task")
         self.assertIn(os.path.sep + "assets" + os.path.sep, resolved)
+
+    def test_auto_drag_nudges_past_double_click_box_after_recent_click(self):
+        executor = actions.ActionExecutor(smoothing_mode="adaptive_ema")
+        executor.enabled = True
+        self.gui.cursor = (960, 540)
+        executor.execute("left_click", [(0.5, 0.5, 0.0)] * 21)
+        self.assertEqual(len(self.gui.clicks), 1)
+        click_pos = self.gui.clicks[0][1]
+
+        executor.execute("drag", [(0.55, 0.5, 0.0)] * 21)
+        self.assertEqual(self.gui.mouse_downs, 1)
+        down_pos = self.gui.mouse_down_positions[0]
+        self.assertGreaterEqual(abs(down_pos[0] - click_pos[0]), 6)
+
+    def test_toggle_actions_off_releases_active_drag(self):
+        tracker = _Tracker(frame_id=0, gesture="open_palm", landmarks=[(0.5, 0.5, 0.0)] * 21)
+        executor = _RecordingExecutor()
+        ui = _make_ui(tracker, executor)
+        ui._fist_drag_active = True
+
+        ui._toggle_actions()
+
+        self.assertFalse(executor.enabled)
+        self.assertEqual(executor.drag_released, 1)
+        self.assertFalse(ui._fist_drag_active)
+        self.assertIsNone(ui._drag_anchor)
 
 
 if __name__ == "__main__":

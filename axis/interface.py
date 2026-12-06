@@ -924,6 +924,10 @@ class UserInterface:
             return
 
         if self.executor.enabled:
+            release_fn = getattr(self.executor, "release_drag", None)
+            if callable(release_fn):
+                release_fn()
+            self._reset_drag_state()
             self.executor.enabled = False
             self._click_armed = False
             self._reset_closing_intent()

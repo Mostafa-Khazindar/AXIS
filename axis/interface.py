@@ -71,7 +71,7 @@ class ConfigurationManager:
         "camera_width":               640,
         "camera_height":              480,
         "max_hands":                  1,
-        "detection_confidence":       0.70,
+        "detection_confidence":       0.50,
         "tracking_confidence":        0.50,
         "gesture_confidence_threshold": 0.72,
         "mouse_control_enabled":      True,

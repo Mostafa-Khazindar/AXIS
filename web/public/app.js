@@ -3,7 +3,7 @@ import { CLASS_LABELS, extractFeatures } from './feature-contract.js';
 import { HybridRecognizer, ActionController } from './interaction-controller.js';
 import { createConsentState, acknowledgeCamera, resetConsentState } from './consent-state.js';
 
-const CONFIG = { mirror: true, detectionConfidence: 0.7, trackingConfidence: 0.5, modelThreshold: 0.72 };
+const CONFIG = { mirror: true, detectionConfidence: 0.5, trackingConfidence: 0.5, modelThreshold: 0.72 };
 const $ = (id) => document.getElementById(id);
 const video = $('camera'); const overlay = $('landmarks'); const overlayContext = overlay.getContext('2d');
 const inputCanvas = document.createElement('canvas'); const inputContext = inputCanvas.getContext('2d');

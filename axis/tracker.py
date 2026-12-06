@@ -138,7 +138,7 @@ class HandTracker:
         camera_index:         int   = 0,
         camera_width:         int   = 640,
         camera_height:        int   = 480,
-        detection_conf:       float = 0.70,
+        detection_conf:       float = 0.50,
         tracking_conf:        float = 0.50,
         gesture_conf_thresh:  float = 0.72,
         hold_frames:          int   = 4,

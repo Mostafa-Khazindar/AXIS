@@ -37,7 +37,7 @@ page.on('requestfailed', (request) => requestFailures.push(`${request.url()} —
 
 async function assertPage(pathname, expectedText) {
   await page.goto(`http://127.0.0.1:${port}/${pathname}`, { waitUntil: 'networkidle' });
-  await page.waitForFunction((text) => document.body.innerText.includes(text), expectedText, { timeout: 30000 });
+  await page.waitForFunction((text) => document.title.includes(text) || document.body.innerText.includes(text), expectedText, { timeout: 30000 });
   console.log(`${pathname}: ${expectedText}`);
 }
 

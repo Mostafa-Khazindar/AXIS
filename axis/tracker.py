@@ -165,6 +165,7 @@ class HandTracker:
         self._thread   = None
         self._lock     = threading.Lock()
         self._ts_ms    = 0   # monotonic timestamp for tasks API
+        self._clahe    = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
 
         self._recognizer = GestureRecognizer(
             confidence_threshold = gesture_conf_thresh,
@@ -281,6 +282,14 @@ class HandTracker:
 
     def _model_path(self, filename: str, url: str) -> str:
         import os, urllib.request
+        bundled_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "assets",
+            filename,
+        )
+        if os.path.isfile(bundled_path) and os.path.getsize(bundled_path) >= 10_000:
+            return bundled_path
+
         model_dir  = os.path.join(os.path.expanduser("~"), ".axis")
         model_path = os.path.join(model_dir, filename)
         os.makedirs(model_dir, exist_ok=True)
@@ -333,6 +342,17 @@ class HandTracker:
             print(f"[HandTracker] HandLandmarker init failed: {e}")
             return False
 
+    def _normalize_low_light(self, bgr_frame):
+        """Automatically boost contrast on dim or backlit frames without touching normal lighting."""
+        sample_gray = cv2.cvtColor(bgr_frame[::8, ::8], cv2.COLOR_BGR2GRAY)
+        mean_luma, std_luma = cv2.meanStdDev(sample_gray)
+        if float(mean_luma[0][0]) < 85.0 or float(std_luma[0][0]) < 32.0:
+            lab = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2LAB)
+            l_chan, a_chan, b_chan = cv2.split(lab)
+            l_chan = self._clahe.apply(l_chan)
+            return cv2.cvtColor(cv2.merge((l_chan, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
+        return bgr_frame
+
     # ── Background processing loop ────────────────────────────────────────────
 
     def _loop(self):
@@ -374,6 +394,7 @@ class HandTracker:
             else:
                 mp_frame = frame
 
+            mp_frame = self._normalize_low_light(mp_frame)
             rgb = cv2.cvtColor(mp_frame, cv2.COLOR_BGR2RGB)
 
             landmarks  = None

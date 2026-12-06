@@ -23,9 +23,7 @@ class _PyAutoGUI:
 
 
 def _landmarks(x, y=0.5):
-    points = [(0.5, 0.5, 0.0)] * 21
-    points[8] = (x, y, 0.0)
-    return points
+    return [(x, y, 0.0)] * 21
 
 
 class CursorFilteringTests(unittest.TestCase):

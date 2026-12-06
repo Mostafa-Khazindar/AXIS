@@ -1,0 +1,274 @@
+"""Regression tests for Windows scroll/zoom deltas, palm pinpoint stability, auto-drag, and offline assets."""
+
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+import axis.actions as actions
+from axis.interface import UserInterface
+from axis.tracker import HandTracker
+
+
+class _FakePyAutoGUI:
+    class FailSafeException(Exception):
+        pass
+
+    def __init__(self):
+        self.cursor = (960, 540)
+        self.moves = []
+        self.scrolls = []
+        self.keys_down = []
+        self.keys_up = []
+        self.mouse_downs = 0
+        self.mouse_ups = 0
+        self.raise_on_scroll = False
+
+    def size(self):
+        return (1920, 1080)
+
+    def position(self):
+        return self.cursor
+
+    def moveTo(self, x, y, duration=0):
+        self.cursor = (x, y)
+        self.moves.append((x, y, duration))
+
+    def scroll(self, amount):
+        if self.raise_on_scroll:
+            raise RuntimeError("simulated scroll error")
+        self.scrolls.append(amount)
+
+    def keyDown(self, key):
+        self.keys_down.append(key)
+
+    def keyUp(self, key):
+        self.keys_up.append(key)
+
+    def mouseDown(self):
+        self.mouse_downs += 1
+
+    def mouseUp(self):
+        self.mouse_ups += 1
+
+
+class _Value:
+    def __init__(self, value):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+
+class _Config:
+    def get(self, _key, default=None):
+        return default
+
+
+class _Root:
+    def after(self, _delay, _callback):
+        pass
+
+
+class _Button:
+    def configure(self, **_kwargs):
+        pass
+
+
+class _RecordingExecutor:
+    def __init__(self):
+        self.enabled = True
+        self.mirror = True
+        self.calls = []
+        self.drag_released = 0
+        self._last = {}
+        self.click_cooldown = 0.0
+
+    def execute(self, action, landmarks=None):
+        self.calls.append((action, landmarks))
+
+    def release_drag(self):
+        self.drag_released += 1
+
+
+class _Tracker:
+    def __init__(self, frame_id=0, gesture="open_palm", landmarks=None):
+        self.frame_id = frame_id
+        self.gesture = gesture
+        self.raw_gesture = gesture
+        self.landmarks = landmarks if landmarks is not None else [(0.5, 0.5, 0.0)] * 21
+        self.show_landmarks = True
+        self.show_bounding_box = True
+        self.mirror_display = True
+        self.brightness = 0
+        self.contrast = 1.0
+
+    def get_snapshot(self):
+        return {
+            "frame": object(),
+            "gesture": self.gesture,
+            "confidence": 0.95,
+            "raw_gesture": self.raw_gesture,
+            "raw_confidence": 0.95,
+            "smoothed_gesture": self.gesture,
+            "pending_gesture": self.gesture,
+            "pending_count": 4,
+            "fps": 30.0,
+            "latency": 10.0,
+            "landmarks": self.landmarks,
+            "frame_id": self.frame_id,
+        }
+
+
+def _make_ui(tracker, executor):
+    ui = UserInterface.__new__(UserInterface)
+    ui.is_tracking = True
+    ui.tracker = tracker
+    ui.executor = executor
+    ui.config = _Config()
+    ui.mappings = {
+        "open_palm": "move_mouse",
+        "fist": "left_click",
+        "point": "right_click",
+    }
+    ui._show_lm = _Value(True)
+    ui._show_bbox = _Value(True)
+    ui._mirror = _Value(True)
+    ui._logging = False
+    ui._logger = None
+    ui.actions_btn = _Button()
+    ui.root = _Root()
+    ui._last_action_tracker = tracker
+    ui._last_action_frame_id = None
+    ui._click_armed = False
+    ui._drag_anchor = None
+    ui._fist_drag_active = False
+    ui._last_rendered_fid = -1
+    ui._display_frame = lambda _frame: None
+    ui._draw_hud = lambda: None
+    return ui
+
+
+class ScrollZoomDragPinpointTests(unittest.TestCase):
+    def setUp(self):
+        self.gui = _FakePyAutoGUI()
+        self.patch_gui = patch.multiple(
+            actions, pyautogui=self.gui, _HAS_PYAUTOGUI=True,
+        )
+        self.patch_gui.start()
+        self.addCleanup(self.patch_gui.stop)
+
+    def test_scroll_deadzone_and_windows_wheel_delta(self):
+        executor = actions.ActionExecutor(smoothing_mode="adaptive_ema")
+        executor.enabled = True
+        base_delta = 120 if sys.platform == "win32" else 1
+
+        # First frame latches anchor; wobble <= 0.03 does not scroll
+        executor.execute("scroll_mode", [(0.5, 0.50, 0.0)] * 21)
+        executor.execute("scroll_mode", [(0.5, 0.52, 0.0)] * 21)
+        self.assertEqual(self.gui.scrolls, [])
+
+        # Move hand down -> scroll down (negative wheel delta magnitude >= base_delta)
+        executor.execute("scroll_mode", [(0.5, 0.60, 0.0)] * 21)
+        self.assertEqual(len(self.gui.scrolls), 1)
+        self.assertLessEqual(self.gui.scrolls[0], -base_delta)
+        self.assertEqual(self.gui.scrolls[0] % base_delta, 0)
+
+        # Clear cooldown and move hand up -> scroll up (positive wheel delta)
+        executor._last["scroll"] = 0.0
+        executor.execute("scroll_mode", [(0.5, 0.40, 0.0)] * 21)
+        self.assertEqual(len(self.gui.scrolls), 2)
+        self.assertGreaterEqual(self.gui.scrolls[1], base_delta)
+        self.assertEqual(self.gui.scrolls[1] % base_delta, 0)
+
+    def test_zoom_uses_wheel_delta_and_always_releases_ctrl(self):
+        executor = actions.ActionExecutor(smoothing_mode="adaptive_ema")
+        executor.enabled = True
+        base_delta = 120 if sys.platform == "win32" else 1
+
+        lm_near = [(0.5, 0.5, 0.0)] * 21
+        lm_near[4] = (0.45, 0.5, 0.0)
+        lm_near[8] = (0.50, 0.5, 0.0)
+        executor.execute("zoom_mode", lm_near)
+
+        lm_far = [(0.5, 0.5, 0.0)] * 21
+        lm_far[4] = (0.40, 0.5, 0.0)
+        lm_far[8] = (0.60, 0.5, 0.0)
+        executor.execute("zoom_mode", lm_far)
+
+        self.assertEqual(self.gui.scrolls, [base_delta])
+        self.assertEqual(self.gui.keys_down, ["ctrl"])
+        self.assertEqual(self.gui.keys_up, ["ctrl"])
+
+        # Simulate error inside pyautogui.scroll -> ctrl must still be released
+        self.gui.raise_on_scroll = True
+        executor._last["zoom"] = 0.0
+        lm_far2 = [(0.5, 0.5, 0.0)] * 21
+        lm_far2[4] = (0.35, 0.5, 0.0)
+        lm_far2[8] = (0.65, 0.5, 0.0)
+        executor.execute("zoom_mode", lm_far2)
+        self.assertEqual(len(self.gui.keys_down), 2)
+        self.assertEqual(len(self.gui.keys_up), 2)
+
+    def test_palm_anchor_prevents_drift_when_curling_fingertip(self):
+        executor = actions.ActionExecutor(smoothing_mode="adaptive_ema")
+        executor.enabled = True
+
+        lm_open = [(0.5, 0.5, 0.0)] * 21
+        lm_open[8] = (0.5, 0.30, 0.0)  # extended index fingertip
+        executor.execute("move_mouse", lm_open)
+        pos_before = self.gui.cursor
+        moves_before = len(self.gui.moves)
+
+        # Simulate finger curling downward by 0.15 while palm knuckle [9] stays still
+        lm_curling = [(0.5, 0.5, 0.0)] * 21
+        lm_curling[8] = (0.5, 0.45, 0.0)
+        executor.execute("move_mouse", lm_curling)
+
+        self.assertEqual(self.gui.cursor, pos_before)
+        self.assertEqual(len(self.gui.moves), moves_before)
+
+    def test_hold_fist_move_auto_drag_and_immediate_release(self):
+        tracker = _Tracker(frame_id=0, gesture="open_palm", landmarks=[(0.5, 0.5, 0.0)] * 21)
+        executor = _RecordingExecutor()
+        ui = _make_ui(tracker, executor)
+
+        # 1. Open palm aims and arms click
+        ui._update_live()
+        # 2. Fist stationary -> one-shot left_click (no drag)
+        tracker.frame_id = 1
+        tracker.gesture = "fist"
+        tracker.raw_gesture = "fist"
+        ui._update_live()
+        # Stationary held fist frame -> no extra click and no drag
+        tracker.frame_id = 2
+        ui._update_live()
+        self.assertEqual([a for a, _ in executor.calls], ["move_mouse", "left_click"])
+
+        # 3. Move held fist >= 0.035 -> promotes seamlessly into drag
+        tracker.frame_id = 3
+        tracker.landmarks = [(0.55, 0.50, 0.0)] * 21
+        ui._update_live()
+        self.assertEqual([a for a, _ in executor.calls], ["move_mouse", "left_click", "drag"])
+        self.assertTrue(ui._fist_drag_active)
+
+        # 4. Opening hand back to open_palm immediately releases drag
+        tracker.frame_id = 4
+        tracker.gesture = "open_palm"
+        tracker.raw_gesture = "open_palm"
+        ui._update_live()
+        self.assertEqual(executor.drag_released, 1)
+        self.assertFalse(ui._fist_drag_active)
+
+    def test_bundled_gesture_recognizer_loaded_offline(self):
+        ht = HandTracker.__new__(HandTracker)
+        with patch("urllib.request.urlretrieve") as mock_download:
+            resolved = ht._model_path("gesture_recognizer.task", "https://example.invalid/model.task")
+        mock_download.assert_not_called()
+        self.assertTrue(os.path.isfile(resolved))
+        self.assertEqual(os.path.basename(resolved), "gesture_recognizer.task")
+        self.assertIn(os.path.sep + "assets" + os.path.sep, resolved)
+
+
+if __name__ == "__main__":
+    unittest.main()

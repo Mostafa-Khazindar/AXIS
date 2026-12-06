@@ -11,6 +11,7 @@ Features:
   • Cooldown timers to prevent rapid-fire actions
 """
 
+import sys
 import time
 import threading
 import numpy as np
@@ -52,6 +53,10 @@ class ActionExecutor:
     _IDX_TIP   = 8    # index finger tip
     _IDX_THUMB = 4    # thumb tip
     _IDX_WRIST = 0    # wrist
+    _IDX_PALM  = 9    # middle-finger MCP knuckle (stable pinpoint & drag anchor)
+
+    # Standard Windows mouse wheel notch unit
+    _WHEEL_DELTA = 120 if sys.platform == "win32" else 1
 
     # Centre fraction of camera frame that maps to full screen
     _ACTIVE_REGION = 0.60
@@ -235,17 +240,18 @@ class ActionExecutor:
     # ── Mouse (Kalman-filtered + Adaptive EMA) ───────────────────────────────
 
     def _move_mouse(self, landmarks):
-        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+        if landmarks is None or len(landmarks) <= self._IDX_PALM:
             return
 
-        tip = landmarks[self._IDX_TIP]
+        anchor = landmarks[self._IDX_PALM]
+        diag_tip = landmarks[self._IDX_TIP] if len(landmarks) > self._IDX_TIP else anchor
 
         # Mirror + remap from active region to screen.
         # When display is mirrored (webcam selfie mode), moving hand right moves
-        # landmark X to the right in the flipped frame, so cam_x = tip[0].
-        # When unmirrored, tip[0] moves left, so cam_x = 1.0 - tip[0].
-        cam_x = tip[0] if getattr(self, "mirror", True) else (1.0 - tip[0])
-        cam_y = tip[1]
+        # landmark X to the right in the flipped frame, so cam_x = anchor[0].
+        # When unmirrored, anchor[0] moves left, so cam_x = 1.0 - anchor[0].
+        cam_x = anchor[0] if getattr(self, "mirror", True) else (1.0 - anchor[0])
+        cam_y = anchor[1]
 
         norm_x = (cam_x - self._cam_min) / self._cam_span
         norm_y = (cam_y - self._cam_min) / self._cam_span
@@ -291,14 +297,14 @@ class ActionExecutor:
                         filter_y - self._prev_smooth_y)
         # Slower motion -> high smoothing to eliminate micro-jitter for precise clicking
         # Faster motion -> responsive cursor tracking without lag
-        speed_factor = float(np.clip(dist / 60.0, 0.0, 1.0))
-        alpha = 0.25 + 0.60 * speed_factor
         if self.smoothing_mode == "adaptive_ema":
-            # At the existing default (0.35), preserve the original EMA
-            # coefficients. Other slider values remain meaningful without
-            # changing the initial comparison parameters.
+            speed_factor = float(np.clip(dist / 60.0, 0.0, 1.0)) ** 1.35
+            alpha = 0.18 + 0.67 * speed_factor
             alpha *= 1.0 + (0.35 - self.smoothing) * 0.5
             alpha = float(np.clip(alpha, 0.05, 0.95))
+        else:
+            speed_factor = float(np.clip(dist / 60.0, 0.0, 1.0))
+            alpha = 0.25 + 0.60 * speed_factor
 
         smooth_x = self._prev_smooth_x + alpha * (filter_x - self._prev_smooth_x)
         smooth_y = self._prev_smooth_y + alpha * (filter_y - self._prev_smooth_y)
@@ -318,7 +324,7 @@ class ActionExecutor:
                 emit_diagnostic(
                     "cursor_movement",
                     frame_id=self._diagnostic_frame_id,
-                    index_tip=tuple(float(value) for value in tip),
+                    index_tip=tuple(float(value) for value in diag_tip),
                     raw_target=(raw_x, raw_y),
                     kalman_output=None if self.smoothing_mode == "adaptive_ema" else (kx, ky),
                     smoothing_mode=self.smoothing_mode,
@@ -335,7 +341,7 @@ class ActionExecutor:
             emit_diagnostic(
                 "cursor_movement",
                 frame_id=self._diagnostic_frame_id,
-                index_tip=tuple(float(value) for value in tip),
+                index_tip=tuple(float(value) for value in diag_tip),
                 raw_target=(raw_x, raw_y),
                 kalman_output=None if self.smoothing_mode == "adaptive_ema" else (kx, ky),
                 smoothing_mode=self.smoothing_mode,
@@ -411,33 +417,32 @@ class ActionExecutor:
     # ── Scroll mode (variable speed, directional) ─────────────────────────────
 
     def _enter_scroll_mode(self, landmarks):
-        """Relative wrist displacement controls scrolling with a neutral zone."""
-        if landmarks is None or len(landmarks) <= self._IDX_WRIST:
+        """Relative palm-knuckle displacement controls scrolling with a neutral zone."""
+        if landmarks is None or len(landmarks) <= self._IDX_PALM:
             self._scroll_anchor = None
             return
 
-        wrist_y = float(landmarks[self._IDX_WRIST][1])
-        if not np.isfinite(wrist_y):
+        palm_y = float(landmarks[self._IDX_PALM][1])
+        if not np.isfinite(palm_y):
             self._scroll_anchor = None
             return
 
         if self._mode != _Mode.SCROLL or self._scroll_anchor is None:
             self._mode = _Mode.SCROLL
-            self._scroll_anchor = wrist_y
+            self._scroll_anchor = palm_y
             return
 
-        delta = wrist_y - self._scroll_anchor
-        # A small neutral zone prevents stationary-hand jitter.
-        if abs(delta) <= 0.01:
+        delta = palm_y - self._scroll_anchor
+        # Neutral zone prevents stationary-hand jitter.
+        if abs(delta) <= 0.03:
             return
 
-        # Limit wheel rate for precise control. Small movements need only
-        # one wheel step; larger movements increase the rate.
-        speed = int(np.clip(1 + (abs(delta) - 0.01) * 35, 1, 3))
+        # Scale wheel notches properly per OS (120 per notch on Windows).
+        steps = int(np.clip(1 + (abs(delta) - 0.03) * 20, 1, 5))
         direction = -1 if delta > 0 else 1
-        if self._cooldown("scroll", 0.12):
+        if self._cooldown("scroll", 0.10):
             try:
-                pyautogui.scroll(direction * speed)
+                pyautogui.scroll(direction * steps * self._WHEEL_DELTA)
             except pyautogui.FailSafeException:
                 self._disable_after_failsafe()
                 return
@@ -449,7 +454,7 @@ class ActionExecutor:
         """Basic single-step scroll (for backward compatibility)."""
         if self._cooldown("scroll", 0.12):
             try:
-                pyautogui.scroll(direction * 3)
+                pyautogui.scroll(direction * 3 * self._WHEEL_DELTA)
             except pyautogui.FailSafeException:
                 self._disable_after_failsafe()
             except Exception:
@@ -477,11 +482,10 @@ class ActionExecutor:
             delta = dist - self._zoom_anchor
             if abs(delta) > 0.02 and self._cooldown("zoom", 0.15):
                 direction = 1 if delta > 0 else -1
-                import ctypes
                 try:
                     pyautogui.keyDown("ctrl")
                     try:
-                        pyautogui.scroll(direction * 2)
+                        pyautogui.scroll(direction * self._WHEEL_DELTA)
                     finally:
                         pyautogui.keyUp("ctrl")
                 except pyautogui.FailSafeException:
@@ -494,9 +498,25 @@ class ActionExecutor:
 
     # ── Drag ──────────────────────────────────────────────────────────────────
 
+    def release_drag(self) -> None:
+        """Safely release any active mouse drag immediately."""
+        if not self._drag_active:
+            return
+        if _HAS_PYAUTOGUI:
+            try:
+                pyautogui.mouseUp()
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
+                return
+            except Exception:
+                pass
+        self._drag_active = False
+        if self._mode == _Mode.DRAG:
+            self._mode = _Mode.NORMAL
+
     def _do_drag(self, landmarks):
         """Drag: hold fist while moving → mouseDown + cursor tracking + mouseUp on release."""
-        if landmarks is None or len(landmarks) <= self._IDX_TIP:
+        if landmarks is None or len(landmarks) <= self._IDX_PALM:
             if self._drag_active:
                 try:
                     pyautogui.mouseUp()

@@ -76,7 +76,7 @@ class ConfigurationManager:
         "gesture_confidence_threshold": 0.72,
         "mouse_control_enabled":      True,
         "mouse_smoothing":            0.35,
-        "cursor_smoothing_mode":      "kalman_ema",
+        "cursor_smoothing_mode":      "adaptive_ema",
         "click_cooldown":             0.50,
         "hold_frames":                4,
         "brightness":                 0,
@@ -179,7 +179,7 @@ class UserInterface:
             ActionExecutor(
                 smoothing=self.config.get("mouse_smoothing", 0.35),
                 click_cooldown=self.config.get("click_cooldown", 0.50),
-                smoothing_mode=self.config.get("cursor_smoothing_mode", "kalman_ema"),
+                smoothing_mode=self.config.get("cursor_smoothing_mode", "adaptive_ema"),
             )
             if _HAS_EXECUTOR else None
         )
@@ -192,6 +192,8 @@ class UserInterface:
         # is owned by the UI because it already receives confirmed gestures,
         # mappings, frame gating, and lifecycle transitions.
         self._click_armed = False
+        self._drag_anchor = None
+        self._fist_drag_active = False
         self._closing_intent_latched = False
         self._closing_intent_streak = 0
         self._closing_intent_release_streak = 0
@@ -453,11 +455,7 @@ class UserInterface:
             .pack(anchor="w", padx=16, pady=(0, 4))
 
         self._smoothing  = self._slider(parent, "Smoothing (0=fast, 1=slow)", "mouse_smoothing",  0.0, 0.95)
-        self._smoothing_mode = tk.StringVar(value=self.config.get("cursor_smoothing_mode", "kalman_ema"))
-        tk.Label(parent, text="Cursor filter", bg=_BG2, fg=_DIM, font=(_MONO, 9)).pack(anchor="w", padx=16)
-        ttk.Combobox(parent, textvariable=self._smoothing_mode,
-                     values=("kalman_ema", "adaptive_ema"), state="readonly")\
-            .pack(fill=tk.X, padx=16, pady=(0, 6))
+        self._smoothing_mode = tk.StringVar(value=self.config.get("cursor_smoothing_mode", "adaptive_ema"))
         self._click_cd   = self._slider(parent, "Click cooldown (s)",         "click_cooldown",   0.1, 2.0)
 
         # ── Display ───────────────────────────────────────────────────────────
@@ -552,6 +550,7 @@ class UserInterface:
         self._last_action_frame_id = None
         self._last_rendered_fid    = -1
         self._click_armed          = False
+        self._reset_drag_state()
         self._reset_closing_intent()
 
         self._stop_idle()
@@ -571,6 +570,7 @@ class UserInterface:
         self._last_action_tracker  = None
         self._last_action_frame_id = None
         self._click_armed          = False
+        self._reset_drag_state()
         self._reset_closing_intent()
         self.start_btn.configure(text="○  TRACK", fg=_DIM)
         self.status_dot.configure(fg=_DIM)
@@ -584,6 +584,11 @@ class UserInterface:
     _CLOSING_RELEASE_THRESHOLD = 0.40  # radians; initial experimental value
     _CLOSING_RELEASE_MAX_FINGERS = 1
     _CLOSING_RELEASE_FRAMES = 2
+    _DRAG_MOVE_THRESHOLD = 0.035
+
+    def _reset_drag_state(self):
+        self._drag_anchor = None
+        self._fist_drag_active = False
 
     @staticmethod
     def _finger_curl_angles(landmarks):
@@ -698,6 +703,7 @@ class UserInterface:
         if self.executor and not self.executor.enabled:
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
             self._click_armed = False
+            self._reset_drag_state()
             self._reset_closing_intent()
 
         if self.executor and hasattr(self.executor, "set_diagnostic_frame"):
@@ -713,6 +719,7 @@ class UserInterface:
             self._last_action_tracker  = tracker
             self._last_action_frame_id = None
             self._click_armed = False
+            self._reset_drag_state()
             self._reset_closing_intent()
             new_action_frame = isinstance(frame_id, int) and frame_id >= 0
 
@@ -754,9 +761,18 @@ class UserInterface:
             if self.executor and self.executor.enabled:
                 if landmarks is None or gesture == "none":
                     self._click_armed = False
+                    self._reset_drag_state()
                     self._reset_closing_intent()
                     self.executor.execute("none", None)
                 elif new_action_frame:
+                    if (
+                        getattr(self, "_fist_drag_active", False)
+                        and action_val != ActionType.LEFT_CLICK.value
+                    ):
+                        release_fn = getattr(self.executor, "release_drag", None)
+                        if callable(release_fn):
+                            release_fn()
+                        self._reset_drag_state()
                     if discrete_action:
                         cooldown_eligible = None
                         if click_action:
@@ -834,11 +850,39 @@ class UserInterface:
                             # Consume the arm even if the executor's cooldown
                             # rejects the attempt; never queue a delayed click.
                             self._click_armed = False
+                            if (
+                                action_val == ActionType.LEFT_CLICK.value
+                                and landmarks is not None
+                                and len(landmarks) > 9
+                            ):
+                                self._drag_anchor = (
+                                    float(landmarks[9][0]),
+                                    float(landmarks[9][1]),
+                                )
+                                self._fist_drag_active = False
+                        elif (
+                            action_val == ActionType.LEFT_CLICK.value
+                            and landmarks is not None
+                            and len(landmarks) > 9
+                        ):
+                            if getattr(self, "_fist_drag_active", False):
+                                self.executor.execute(ActionType.DRAG.value, landmarks)
+                            else:
+                                anchor = getattr(self, "_drag_anchor", None)
+                                if anchor is not None:
+                                    disp = math.hypot(
+                                        float(landmarks[9][0]) - anchor[0],
+                                        float(landmarks[9][1]) - anchor[1],
+                                    )
+                                    if disp >= self._DRAG_MOVE_THRESHOLD:
+                                        self._fist_drag_active = True
+                                        self.executor.execute(ActionType.DRAG.value, landmarks)
                     else:
                         self.executor.execute(action_val, landmarks)
                     self._last_action_frame_id = frame_id
                     if not self.executor.enabled:
                         self._click_armed = False
+                        self._reset_drag_state()
                         self._reset_closing_intent()
 
             # Log frame data if session recording is active

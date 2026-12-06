@@ -9,6 +9,7 @@ const outputRoot = path.resolve(here, 'out');
 const allowFiles = [
   'index.html', 'app.js', 'consent-state.js', 'feature-contract.js',
   'interaction-controller.js', 'preview-copy.js', 'styles.css',
+  'ui.js',
   'gesture_recognizer.task', 'models/gesture_model.onnx',
   'mediapipe/vision_bundle.mjs', 'mediapipe/LICENSE', 'mediapipe/NOTICE',
   'mediapipe/wasm/vision_wasm_internal.js',

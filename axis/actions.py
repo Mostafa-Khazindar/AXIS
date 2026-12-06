@@ -480,8 +480,10 @@ class ActionExecutor:
                 import ctypes
                 try:
                     pyautogui.keyDown("ctrl")
-                    pyautogui.scroll(direction * 2)
-                    pyautogui.keyUp("ctrl")
+                    try:
+                        pyautogui.scroll(direction * 2)
+                    finally:
+                        pyautogui.keyUp("ctrl")
                 except pyautogui.FailSafeException:
                     self._disable_after_failsafe()
                     return

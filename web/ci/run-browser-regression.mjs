@@ -76,13 +76,31 @@ async function assertParticipantNavigation() {
   console.log('index.html: participant forward/back and RTL/LTR navigation PASS');
 }
 
+async function assertResearcherIsolation() {
+  await page.locator('#homeButton').click();
+  await page.locator('[data-enter-mode="researcher"]').click();
+  for (const section of ['overview', 'hci', 'diagnostic']) {
+    await page.locator(`[data-research-section="${section}"]`).click();
+    const leaked = await page.evaluate(() => ({
+      flowVisible: !document.querySelector('#participantFlowControls')?.hidden,
+      testVisible: !document.querySelector('#participantTestSection')?.hidden,
+      panelVisible: !document.querySelector('#testPanel')?.hidden,
+    }));
+    if (leaked.flowVisible || leaked.testVisible || leaked.panelVisible) {
+      throw new Error(`Researcher UI leak in ${section}: ${JSON.stringify(leaked)}`);
+    }
+  }
+  console.log('index.html: researcher role isolation PASS');
+}
+
 try {
-  await assertPage('w3-tests.html', '8 assertions passed');
+  await assertPage('w3-tests.html', '11 assertions passed');
   await assertPage('participant-flow-tests.html', '10 assertions passed');
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelector('#parityStatus')?.textContent?.includes('W1 parity PASS'), null, { timeout: 30000 });
   console.log('index.html: W1 parity PASS');
   await assertParticipantNavigation();
+  await assertResearcherIsolation();
   if (pageErrors.length || requestFailures.length) {
     throw new Error(`Browser errors: ${JSON.stringify({ pageErrors, requestFailures })}`);
   }

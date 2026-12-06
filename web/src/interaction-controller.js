@@ -96,7 +96,7 @@ export class HybridRecognizer {
 export class ActionController {
   constructor({ onCursor, onClick, onContext, onScroll, onZoom, onPanel, onConfirm, onDrag } = {}) {
     this.enabled = false; this.emergencyStopped = false; this.lastFrame = -1; this.clickArmed = false;
-    this.mode = 'normal'; this.dragging = false; this.lastClick = 0; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null;
+    this.mode = 'normal'; this.dragging = false; this.lastClick = 0; this.lastPanel = -Infinity; this.lastConfirm = -Infinity; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null;
     this.closingLatched = false; this.releaseStreak = 0;
     this.onCursor = onCursor || (() => {}); this.onClick = onClick || (() => {}); this.onContext = onContext || (() => {});
     this.onScroll = onScroll || (() => {}); this.onZoom = onZoom || (() => {}); this.onPanel = onPanel || (() => {});
@@ -121,13 +121,45 @@ export class ActionController {
     if (!points || result.gesture === 'none') { this.reset(); return { dispatched: false, reason: 'hand_loss' }; }
     if (!this.enabled) return { dispatched: false, reason: 'disabled' };
     const gesture = result.gesture;
-    if (gesture === 'open_palm') { const closing = this.#closingIntent(points); const transition = result.rawGesture && result.rawGesture !== 'open_palm'; if (closing || transition) { this.clickArmed = true; return { dispatched: false, reason: closing ? 'closing_intent' : 'transition_gating' }; } this.clickArmed = true; this.mode = 'normal'; this.onCursor(this.#smoothCursor(this.#cursor(points[INDEX_TIP]))); return { dispatched: true, action: 'move_mouse' }; }
-    if (gesture === 'fist') { if (this.clickArmed && now - this.lastClick >= 500) { this.onClick(); this.lastClick = now; this.clickArmed = false; } this.dragging = true; this.mode = 'drag'; this.onDrag(this.#cursor(points[INDEX_TIP]), true); return { dispatched: true, action: 'left_click_or_drag' }; }
-    if (gesture === 'point') { this.mode = 'normal'; if (this.clickArmed && now - this.lastClick >= 500) { this.onContext(this.#cursor(points[INDEX_TIP])); this.lastClick = now; this.clickArmed = false; } return { dispatched: true, action: 'context_menu' }; }
+    if (gesture === 'open_palm') {
+      const closing = this.#closingIntent(points);
+      const transition = result.rawGesture && result.rawGesture !== 'open_palm';
+      if (closing || transition) {
+        return { dispatched: false, reason: closing ? 'closing_intent' : 'transition_gating' };
+      }
+      this.clickArmed = true;
+      this.mode = 'normal';
+      this.onCursor(this.#smoothCursor(this.#cursor(points[MIDDLE_MCP])));
+      return { dispatched: true, action: 'move_mouse' };
+    }
+    const stable = Number.isFinite(result.confidence) && result.confidence > 0 && (!result.rawGesture || result.rawGesture === gesture);
+    if (gesture === 'fist') {
+      if (!stable) return { dispatched: false, reason: 'unstable_transition' };
+      if (this.clickArmed && now - this.lastClick >= 500) { this.onClick(); this.lastClick = now; this.clickArmed = false; }
+      this.dragging = true; this.mode = 'drag';
+      this.onDrag(this.#cursor(points[MIDDLE_MCP]), true);
+      return { dispatched: true, action: 'left_click_or_drag' };
+    }
+    if (gesture === 'point') {
+      if (!stable) return { dispatched: false, reason: 'unstable_transition' };
+      this.mode = 'normal';
+      if (this.clickArmed && now - this.lastClick >= 500) { this.onContext(this.#cursor(points[MIDDLE_MCP])); this.lastClick = now; this.clickArmed = false; }
+      return { dispatched: true, action: 'context_menu' };
+    }
     if (gesture === 'peace') { this.mode = 'scroll'; this.onScroll(points[WRIST][1] - (this.prevCursor?.y ?? points[WRIST][1])); this.prevCursor = { y: points[WRIST][1] }; return { dispatched: true, action: 'scroll_mode' }; }
     if (gesture === 'pinch') { this.mode = 'zoom'; const d = distance(points[THUMB_TIP], points[INDEX_TIP]); const delta = this.zoomAnchor == null ? 0 : d - this.zoomAnchor; this.zoomAnchor = d; if (Math.abs(delta) > 0.02) this.onZoom(delta); return { dispatched: true, action: 'zoom_mode' }; }
-    if (gesture === 'thumbs_up') { this.mode = 'normal'; this.onPanel(); return { dispatched: true, action: 'switch_panel' }; }
-    if (gesture === 'ok_sign') { this.mode = 'normal'; this.onConfirm(); return { dispatched: true, action: 'confirm' }; }
+    if (gesture === 'thumbs_up') {
+      if (!stable) return { dispatched: false, reason: 'unstable_transition' };
+      this.mode = 'normal';
+      if (now - this.lastPanel >= 1000) { this.onPanel(); this.lastPanel = now; return { dispatched: true, action: 'switch_panel' }; }
+      return { dispatched: false, reason: 'cooldown' };
+    }
+    if (gesture === 'ok_sign') {
+      if (!stable) return { dispatched: false, reason: 'unstable_transition' };
+      this.mode = 'normal';
+      if (now - this.lastConfirm >= 600) { this.onConfirm(); this.lastConfirm = now; return { dispatched: true, action: 'confirm' }; }
+      return { dispatched: false, reason: 'cooldown' };
+    }
     return { dispatched: false, reason: 'unmapped' };
   }
   #cursor(tip) { const clamp = (v) => Math.max(0, Math.min(1, (v - 0.20) / 0.60)); return { x: clamp(tip[0]), y: clamp(tip[1]) }; }

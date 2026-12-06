@@ -13,5 +13,14 @@ check('hand loss resets active state',actions.update({gesture:'none'},null,3).re
 actions.emergencyStopNow(); check('emergency stop disables actions',!actions.enabled && actions.emergencyStopped);
 const recognizer=new HybridRecognizer({holdFrames:2,smoothingFrames:2}); const none=recognizer.classify(null); check('recognizer handles hand loss',none.gesture==='none');
 const scrollState={scrollTop:0,scrollHeight:568,clientHeight:240}; const scrollActions=new ActionController({onScroll:(delta)=>{scrollState.scrollTop=Math.max(0,Math.min(scrollState.scrollHeight-scrollState.clientHeight,scrollState.scrollTop+delta*400));}}); scrollActions.setEnabled(true); const peace={gesture:'peace',rawGesture:'peace',confidence:.95}; const scrollPoints=(y)=>Array.from({length:21},()=>[.5,y,0]); scrollActions.update(peace,scrollPoints(.4),4); scrollActions.update(peace,scrollPoints(.5),5); check('scroll action changes bounded container',Math.abs(scrollState.scrollTop-40)<1e-9 && scrollState.scrollTop<=scrollState.scrollHeight-scrollState.clientHeight);
+const guardClicks=[]; const guardPanels=[]; const guard=new ActionController({onClick:()=>guardClicks.push(1),onPanel:()=>guardPanels.push(1)}); guard.setEnabled(true);
+const transRes=guard.update({gesture:'open_palm',confidence:.9,rawGesture:'fist'},points,10,2000);
+check('transition frames do not arm clicking', !transRes.dispatched && guard.clickArmed===false);
+guard.update(open,points,11,2100);
+const badFist=guard.update({gesture:'fist',confidence:0,rawGesture:'open_palm'},points,12,2200);
+check('unstable fist does not trigger unintended click', !badFist.dispatched && guardClicks.length===0 && guard.clickArmed===true);
+guard.update({gesture:'thumbs_up',confidence:.9,rawGesture:'thumbs_up'},points,13,3000);
+const panelCool=guard.update({gesture:'thumbs_up',confidence:.9,rawGesture:'thumbs_up'},points,14,3200);
+check('thumbs_up respects cooldown', guardPanels.length===1 && !panelCool.dispatched && panelCool.reason==='cooldown');
 document.querySelector('#out').textContent=lines.join('\n')+`\n\n${lines.length} assertions passed.`;
 </script>

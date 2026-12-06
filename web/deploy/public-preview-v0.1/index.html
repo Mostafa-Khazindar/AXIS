@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AXIS — Gesture Interface</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="bg"></div>
+
+<!-- LANDING -->
+<section id="landingView" class="land">
+  <button class="btn lang" data-lang-toggle><svg class="" data-ic="globe" viewBox="0 0 24 24"></svg><span data-lang-label>العربية</span></button>
+  <div class="mark">AXIS</div>
+  <span class="tag g preview-label" data-preview-copy="preview">PUBLIC PREVIEW V0.1</span>
+  <h1 data-i18n-html="tl">Touchless control with <b>hand gestures</b></h1>
+  <div class="pill" data-i18n="uni">University of Jeddah · Graduation research</div>
+  <div class="entries">
+    <button class="entry" data-enter-mode="participant"><div class="ic"><svg class="" data-ic="hand" viewBox="0 0 24 24"></svg></div><strong data-i18n="part">Participant</strong><span data-i18n="pd">Try gesture control · about 1–3 min</span><em><span data-i18n="open">Open</span> <svg class="" data-ic="arr" viewBox="0 0 24 24"></svg></em></button>
+    <button class="entry" data-enter-mode="researcher"><div class="ic"><svg class="" data-ic="chart" viewBox="0 0 24 24"></svg></div><strong data-i18n="res">Researcher</strong><span data-i18n="rd">Analytics, filters and export</span><em><span data-i18n="open">Open</span> <svg class="" data-ic="arr" viewBox="0 0 24 24"></svg></em></button>
+  </div>
+  <div class="pill"><svg class="" data-ic="shield" viewBox="0 0 24 24"></svg><span data-i18n="priv">Camera stays local. No images stored.</span></div>
+  <p class="preview-note" data-preview-copy="underdev">Research features are under development. No participant data collection or submission is enabled.</p>
+</section>
+
+<!-- APP SHELL -->
+<main id="appView" hidden>
+  <header class="top">
+    <div class="logo">AXIS<small data-i18n="sub">Gesture Interface</small></div><span class="tag g preview-label" data-preview-copy="preview">PUBLIC PREVIEW V0.1</span>
+    <nav id="participantNav" class="nav" aria-label="Participant sections" hidden><button class="role-nav-item active" data-participant-section="introduction"><i>01</i><span data-i18n="intro">Intro</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="guide"><i>02</i><span data-i18n="guide">Guide</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="practice"><i>03</i><span data-i18n="prac">Practice</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="test"><i>04</i><span data-i18n="test">Test</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="survey"><i>05</i><span data-i18n="survey">Survey</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button></nav>
+    <nav id="researchNav" class="nav" aria-label="Researcher sections" hidden><button class="role-nav-item active" data-research-section="overview"><i>01</i><span data-i18n="ov">Overview</span></button><button class="role-nav-item" data-research-section="participants"><i>02</i><span data-i18n="pa">Participants</span></button><button class="role-nav-item" data-research-section="hci"><i>03</i><span data-i18n="hci">HCI Analysis</span></button><button class="role-nav-item" data-research-section="ml"><i>04</i><span data-i18n="ml">ML Performance</span></button><button class="role-nav-item" data-research-section="usability"><i>05</i><span data-i18n="us">Usability</span></button><button class="role-nav-item" data-research-section="export"><i>06</i><span data-i18n="ex">Export</span></button><button class="role-nav-item sep diagnostic-link" data-research-section="diagnostic"><svg class="" data-ic="play" viewBox="0 0 24 24"></svg><span data-i18n="live">Live Diagnostic</span></button></nav>
+    <span id="modeLabel" hidden></span>
+    <button class="btn" data-lang-toggle><svg class="" data-ic="globe" viewBox="0 0 24 24"></svg><span data-lang-label>العربية</span></button>
+    <button id="homeButton" class="btn home" aria-label="Home"><svg class="" data-ic="home" viewBox="0 0 24 24"></svg><span data-i18n="home">Home</span></button>
+  </header>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <div class="wrap">
+    <!-- PARTICIPANT SECTIONS -->
+    <section id="participantIntro" class="intro" hidden>
+      <h2 data-i18n="h1">We are testing the system, not your skills</h2>
+      <div class="steps">
+        <div class="istep"><svg class="" data-ic="cam" viewBox="0 0 24 24"></svg><span data-i18n="s1">Allow camera access</span></div>
+        <div class="istep"><svg class="" data-ic="sun" viewBox="0 0 24 24"></svg><span data-i18n="s2">Ensure good lighting</span></div>
+        <div class="istep"><svg class="" data-ic="hand" viewBox="0 0 24 24"></svg><span data-i18n="s3">Keep your hand visible</span></div>
+      </div>
+      <label class="chk"><input id="cameraConsent" type="checkbox"><span data-i18n="ack">I understand the camera is processed locally and no images or video are stored.</span></label>
+      <div class="row"><button id="introContinue" class="btn pri" disabled><span data-i18n="cont">Continue</span> <svg class="" data-ic="arr" viewBox="0 0 24 24"></svg></button><span id="introLocked" class="tag g"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg> <span data-i18n="locked">Acknowledge to unlock</span></span></div>
+    </section>
+
+    <section id="participantGuide" class="gest" hidden><div class="card"><b data-i18n="g.0">Open palm</b><span data-i18n="g.1">Move cursor</span></div><div class="card"><b data-i18n="g.2">Fist</b><span data-i18n="g.3">Click / drag</span></div><div class="card"><b data-i18n="g.4">Point</b><span data-i18n="g.5">Context menu</span></div><div class="card"><b data-i18n="g.6">Peace</b><span data-i18n="g.7">Scroll</span></div><div class="card"><b data-i18n="g.8">Pinch</b><span data-i18n="g.9">Zoom</span></div><div class="card"><b data-i18n="g.10">Thumbs up</b><span data-i18n="g.11">Switch panel</span></div><div class="card"><b data-i18n="g.12">OK sign</b><span data-i18n="g.13">Confirm</span></div></section>
+
+    <section id="participantTestSection" hidden>
+      <div class="card"><h3><div class="seg"><button class="active" data-i18n="quick">Quick experience</button><button data-i18n="resm">Research (opt-in)</button></div><span class="tag g" data-i18n="pend">Pending approval</span></h3>
+      <div class="tasks"><div class="task"><span data-i18n="tasks.0">Pointing</span><button class="btn" disabled data-i18n="begin">Start</button></div><div class="task"><span data-i18n="tasks.1">Target clicking</span><button class="btn" disabled data-i18n="begin">Start</button></div><div class="task"><span data-i18n="tasks.2">Document scrolling</span><button class="btn" disabled data-i18n="begin">Start</button></div><div class="task"><span data-i18n="tasks.3">Window / tab switching</span><button class="btn" disabled data-i18n="begin">Start</button></div><div class="task"><span data-i18n="tasks.4">Drag and drop</span><button class="btn" disabled data-i18n="begin">Start</button></div><div class="task"><span data-i18n="tasks.5">Free exploration</span><button class="btn" disabled data-i18n="begin">Start</button></div></div><p class="sec" style="margin:10px 0 0" data-i18n="tn">Research logic is deferred. Tasks shown for layout only.</p></div>
+    </section>
+
+    <section id="participantSurveySection" class="intro" hidden>
+      <div class="card grid">
+        <div><div style="margin-bottom:6px" data-i18n="q1">Was gesture control easy to use?</div><div class="rate" data-rate-group><button data-rate="1">1</button><button data-rate="2">2</button><button data-rate="3">3</button><button data-rate="4">4</button><button data-rate="5">5</button></div></div>
+        <div><div style="margin-bottom:6px" data-i18n="q2">Was the system responsive?</div><div class="rate" data-rate-group><button data-rate="1">1</button><button data-rate="2">2</button><button data-rate="3">3</button><button data-rate="4">4</button><button data-rate="5">5</button></div></div>
+        <div><div style="margin-bottom:6px" data-i18n="cm">Comment (optional)</div><textarea></textarea></div>
+        <div class="row"><button id="surveySkip" class="btn" data-i18n="skip">Skip</button><button class="btn pri" disabled data-i18n="sub2">Submit</button><span class="tag g" data-i18n="subn">Submission not connected</span></div>
+      </div>
+    </section>
+
+    <!-- RESEARCHER DASHBOARD -->
+    <section id="researchDashboard" hidden>
+      <div id="researchFilters" class="filters"></div>
+      <div id="filterChips" class="chips"></div>
+      <div class="sr"><h2 id="researchSectionTitle">Overview</h2><p id="researchSectionDescription"></p></div>
+
+      <div id="researchOverview">
+        <div class="grid g4"><div class="card kpi"><small data-i18n="kpis.0">Participants</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.1">Sessions</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.2">Trials</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.3">Completed</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.4">Manual</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.5">Timeout</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.6">Aborted</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="kpis.7">Response rate</small><b data-i18n="na">N/A</b></div></div>
+        <div class="grid" style="grid-template-columns:1fr 1.2fr;margin-top:10px">
+          <div class="card"><h3><span data-i18n="ch.out">Trial outcomes</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div>
+          <div class="card"><h3><span data-i18n="tg">Targets</span><span class="tag g" data-i18n="target">Target</span></h3><div class="grid" style="grid-template-columns:repeat(2,1fr)"><div class="card kpi tg"><small data-i18n="tgn.0">Accuracy</small><b>≥ 90%</b><em><span data-i18n="target">Target</span> · <span data-i18n="meas">Measured</span>: <span data-i18n="na">N/A</span></em></div><div class="card kpi tg"><small data-i18n="tgn.1">Processed FPS</small><b>≥ 20</b><em><span data-i18n="target">Target</span> · <span data-i18n="meas">Measured</span>: <span data-i18n="na">N/A</span></em></div><div class="card kpi tg"><small data-i18n="tgn.2">Latency</small><b>≤ 100 ms</b><em><span data-i18n="target">Target</span> · <span data-i18n="meas">Measured</span>: <span data-i18n="na">N/A</span></em></div><div class="card kpi tg"><small data-i18n="tgn.3">SUS</small><b>≥ 70</b><em><span data-i18n="target">Target</span> · <span data-i18n="meas">Measured</span>: <span data-i18n="na">N/A</span></em></div></div></div>
+        </div>
+      </div>
+
+      <div id="researchEmptySection" hidden>
+        <div class="sr"><strong id="researchEmptyTitle"></strong><p id="researchEmptyText"></p></div>
+        <div data-research-panel="participants" hidden><div class="card tw"><table><thead><tr><th data-i18n="cols.0">Participant ID</th><th data-i18n="cols.1">Device / browser</th><th data-i18n="cols.2">Consent</th><th data-i18n="cols.3">Status</th><th data-i18n="cols.4">Version</th><th data-i18n="cols.5">Mode</th><th data-i18n="cols.6">Missing</th></tr></thead><tbody><tr><td colspan="7"><div class="empty" style="padding:22px"><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></td></tr></tbody></table></div></div>
+        <div data-research-panel="hci" hidden><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><div class="card"><h3><span data-i18n="ch.bar">Matched mouse vs gesture</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.box">Duration distribution</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M30 30v40M20 40h20v20H20zM20 50h20M80 20v50M70 35h20v25H70zM70 48h20"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.trj">Cursor trajectory</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M10 70C30 20 50 80 70 40S100 30 112 20"/><circle cx="10" cy="70" r="3"/><circle cx="112" cy="20" r="4"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.heat">Error heatmap</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M20 15h80v60H20zM47 15v60M73 15v60M20 35h80M20 55h80"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.out">Trial outcomes</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3>FPS / <span data-i18n="lat">Latency</span></h3><div class="grid" style="grid-template-columns:1fr 1fr"><div class="card kpi"><small>FPS</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="lat">Latency</small><b data-i18n="na">N/A</b></div></div></div></div></div>
+        <div data-research-panel="ml" hidden><div class="grid g4"><div class="card kpi"><small data-i18n="mets.0">Accuracy</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="mets.1">Macro precision</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="mets.2">Macro recall</small><b data-i18n="na">N/A</b></div><div class="card kpi"><small data-i18n="mets.3">Macro F1</small><b data-i18n="na">N/A</b></div></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:10px"><div class="card"><h3><span data-i18n="ch.cm">Confusion matrix</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M20 15h80v60H20zM47 15v60M73 15v60M20 35h80M20 55h80"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.cls">Per-class metrics</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.dist">Class distribution</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.par">Model parity</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M6 80V10M10 70l30-20 30 10 40-40"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div></div></div>
+        <div data-research-panel="usability" hidden><div class="grid g3"><div class="card"><h3><span data-i18n="ch.sus">SUS (0–100)</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M30 30v40M20 40h20v20H20zM20 50h20M80 20v50M70 35h20v25H70zM70 48h20"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span><span class="tag g"><span data-i18n="target">Target</span> ≥ 70</span></div></div><div class="card"><h3><span data-i18n="ch.tlx">NASA-TLX</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><circle cx="60" cy="45" r="30"/><circle cx="60" cy="45" r="18"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div><div class="card"><h3><span data-i18n="ch.qf">Quick feedback</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M18 80V50M38 80V30M58 80V58M78 80V40M98 80V62" /></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div></div><div style="margin-top:10px"><div class="card"><h3><span data-i18n="ch.cmt">Comments</span><span class="tag" data-i18n="n">n = 0</span></h3><div class="empty"><svg class="sk" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet"><path d="M6 80h108M6 80V10M10 70l30-20 30 10 40-40"/></svg><b data-i18n="na">N/A</b><span data-i18n="nod">No data yet</span></div></div></div></div>
+        <div data-research-panel="export" hidden><div class="card"><h3 data-i18n="ex">Export</h3><div class="tasks"><div class="task"><span data-i18n="exo.0">Filtered CSV</span><button class="btn" disabled><svg class="" data-ic="dl" viewBox="0 0 24 24"></svg></button></div><div class="task"><span data-i18n="exo.1">Summary dataset</span><button class="btn" disabled><svg class="" data-ic="dl" viewBox="0 0 24 24"></svg></button></div><div class="task"><span data-i18n="exo.2">Raw dataset</span><button class="btn" disabled><svg class="" data-ic="dl" viewBox="0 0 24 24"></svg></button></div><div class="task"><span data-i18n="exo.3">Report charts</span><button class="btn" disabled><svg class="" data-ic="dl" viewBox="0 0 24 24"></svg></button></div></div><p class="sec" style="margin:10px 0 0" data-i18n="exn">Export unavailable — no verified data</p></div></div>
+      </div>
+    </section>
+
+    <!-- SHARED WORKSPACE (participant Practice + researcher Live Diagnostic). One camera pipeline. -->
+    <section id="diagnosticWorkspace" class="grid g2" hidden aria-label="AXIS live interface">
+      <div class="card">
+        <h3><div class="seg" role="tablist"><button class="mode-tab active" data-play-mode="move" data-i18n="mv">Move</button><button class="mode-tab" data-play-mode="click" data-i18n="ck">Click</button><button class="mode-tab" data-play-mode="drag" data-i18n="dr">Drag</button><button class="mode-tab" data-play-mode="scroll" data-i18n="sc">Scroll</button><button class="mode-tab" data-play-mode="zoom" data-i18n="zm">Zoom</button></div><span class="tag t" id="playHint"></span><span class="tag g" id="scrollStatus" hidden data-preview-copy="scrollExperimental">EXPERIMENTAL</span></h3>
+        <div id="playground" class="stage playground mode-move off" tabindex="0" aria-label="Gesture interaction playground">
+          <div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div>
+          <div class="tgt practice-click target-two" hidden></div><div class="tgt practice-click target-two" hidden></div><div class="tgt practice-click target-two" hidden></div>
+          <div id="dragObject" class="obj practice-drag drag-object" draggable="false" hidden><svg class="" data-ic="hand" viewBox="0 0 24 24"></svg></div>
+          <div id="dragTarget" class="dz practice-drag drag-target" hidden data-i18n="drop">Drop here</div>
+          <div id="scrollArea" class="scr practice-scroll scroll-area" hidden><div><span data-i18n="item">Item</span> 1</div><div><span data-i18n="item">Item</span> 2</div><div><span data-i18n="item">Item</span> 3</div><div><span data-i18n="item">Item</span> 4</div><div><span data-i18n="item">Item</span> 5</div><div><span data-i18n="item">Item</span> 6</div><div><span data-i18n="item">Item</span> 7</div><div><span data-i18n="item">Item</span> 8</div><div><span data-i18n="item">Item</span> 9</div><div><span data-i18n="item">Item</span> 10</div><div><span data-i18n="item">Item</span> 11</div><div><span data-i18n="item">Item</span> 12</div><div><span data-i18n="item">Item</span> 13</div><div><span data-i18n="item">Item</span> 14</div></div>
+          <div id="zoomCard" class="practice-zoom zoom-card" hidden><div class="zoom-content zc" data-i18n="zm">Zoom</div></div>
+          <div id="virtualCursor" class="virtual-cursor" aria-hidden="true"></div>
+          <div class="veil"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg>&nbsp;<span data-i18n="aoff">Actions off — enable to practice</span></div>
+        </div>
+      </div>
+      <div class="camcol">
+        <div class="card">
+          <h3><span data-i18n="prev">Preview</span><span class="row"><button id="start" class="btn"><svg class="" data-ic="cam" viewBox="0 0 24 24"></svg><span data-i18n="camOn">Start camera</span></button><button id="stop" class="btn" disabled data-i18n="camOff">Stop camera</button></span></h3>
+          <div class="cam" id="cameraStage"><i class="cn"></i><i class="cn"></i><i class="cn"></i><i class="cn"></i><video id="camera" autoplay playsinline muted></video><canvas id="landmarks" aria-label="Detected hand landmarks"></canvas><span class="live" data-i18n="prev">Preview</span><div class="mid"><svg class="" data-ic="cam" viewBox="0 0 24 24"></svg><span data-i18n="camoff">Camera off</span></div></div>
+          <div class="row" style="margin-top:8px"><button id="enableActions" class="btn pri" style="flex:1">ENABLE ACTIONS</button><button id="emergencyStop" class="btn dng"><svg class="" data-ic="stop" viewBox="0 0 24 24"></svg><span>EMERGENCY STOP</span></button></div>
+        </div>
+        <div class="card researcher-only" id="diagnosticPanel" hidden>
+          <h3 data-i18n="live">Live Diagnostic</h3>
+          <div class="dg">
+            <div><small data-i18n="dg.trackingDetail">Tracking detail</small><b id="trackingDetail">—</b></div>
+            <div><small data-i18n="dg.raw">Raw SVM prediction</small><b><span id="gesture">none</span> · <span id="confidence">—</span></b></div>
+            <div><small data-i18n="dg.hybrid">Final hybrid decision</small><b id="hybridGesture">none</b></div>
+            <div><small data-i18n="dg.feat">Feature contract</small><b id="featureStatus">28 FEATURES</b></div>
+            <div><small data-i18n="dg.parity">Parity</small><b id="parityStatus">—</b></div>
+            <div><small data-i18n="dg.src">Source</small><b id="confidenceSource">—</b></div>
+          </div>
+          <p class="sec" style="margin:8px 0 0" data-i18n="ldn">Same engine as the participant portal; for researchers only.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- HORIZONTAL STATUS BAR (single, below workspace) -->
+    <div id="participantStatusBar" class="sbar" hidden>
+      <div><small data-i18n="trk">Tracking</small><b id="trackingStatus">IDLE</b></div>
+      <div><small data-i18n="gst">Gesture</small><b id="finalGesture">none</b></div>
+      <div><small data-i18n="act">Action</small><b id="activeAction">none</b></div>
+      <div><small data-i18n="conf">Confidence</small><b id="hybridConfidence">—</b></div>
+      <div><small>FPS</small><b id="fps">—</b></div>
+      <div><small data-i18n="lat">Latency</small><b id="latency">—</b></div>
+      <div><small data-i18n="acts">Actions</small><b id="playgroundState" style="color:var(--gd)">ACTIONS DISABLED</b></div>
+    </div>
+    <span id="participantStatus" hidden>READY</span><span id="participantProgress" hidden>01 / 05</span>
+
+    <!-- RESEARCHER TEST PREVIEW (existing runtime IDs; shown under HCI Analysis only) -->
+    <section class="card researcher-only" id="testPanel" hidden>
+      <h3 data-i18n="tp">Test / guided evaluation preview</h3>
+      <div class="test-grid">
+        <label>Participant<input id="participantId" value="P01"></label>
+        <label>Condition<select id="condition"><option>gesture</option><option>mouse</option></select></label>
+        <label>Task<select id="task"><option>Task 1: Pointing</option><option>Task 2: Target Clicking</option><option>Task 3: Document Scrolling</option><option>Task 5: Drag and Drop</option></select></label>
+        <label>Trial<input id="trial" type="number" min="1" value="1"></label>
+      </div>
+      <div class="row sp"><span class="row"><span class="tag">Elapsed <b id="testElapsed">0.00 s</b></span><span class="tag">Path <b id="testPath">0 px</b></span><span class="tag">Errors <b id="testErrors">0</b></span></span><span class="row"><button id="startTrial" class="btn">START TRIAL</button><button id="endTrial" class="btn dng">END TRIAL</button></span></div>
+    </section>
+
+    <!-- compat: runtime binds .step by index; hidden permanently via CSS (no duplicate navigation) -->
+    <section id="participantSteps" hidden><button class="step"></button><button class="step"></button><button class="step"></button><button class="step"></button><button class="step"></button></section>
+  </div>
+</main>
+
+<!-- Runtime scripts: identical to the existing index.html -->
+<script src="./onnx/ort.min.js"></script>
+<script type="module" src="./app.js"></script>
+<script src="./ui.js"></script>
+<script src="./preview-copy.js"></script>
+</body>
+</html>

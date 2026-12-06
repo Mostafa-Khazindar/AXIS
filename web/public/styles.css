@@ -91,6 +91,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .task{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-radius:10px;background:var(--p2);border:1px solid var(--bd)}
 .tag{font-size:10.5px;padding:2px 7px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}
 .tag.g{color:var(--gd);border-color:rgba(226,180,85,.5)}.tag.t{color:var(--tq);border-color:rgba(45,212,191,.5)}
+.preview-label{letter-spacing:.04em}.preview-note{max-width:640px;color:var(--gd);font-size:12px;text-align:center}
 .rate{display:flex;gap:6px}.rate button{width:38px;height:38px;border-radius:9px;border:1px solid var(--bd);background:var(--p2);cursor:pointer}
 .rate button.on{background:var(--tq);color:#04201c;border-color:var(--tq);font-weight:700}
 textarea{width:100%;background:var(--p2);border:1px solid var(--bd);border-radius:9px;color:var(--tx);padding:8px;font:inherit;resize:none;height:60px}
@@ -136,7 +137,7 @@ button{cursor:pointer}
 .stage .obj{position:absolute;left:30%;top:40%;z-index:2}
 .stage .obj.dragging{box-shadow:0 0 20px rgba(45,212,191,.6)}
 .stage #dragTarget{position:absolute;right:16%;top:38%}
-.stage .scr.practice-scroll{flex:none}
+.stage .scr.practice-scroll{flex:none;height:240px;max-height:100%;overflow-y:auto}
 .zoom-content.zc{transform-origin:center}
 .tgt.hit{background:var(--tq);color:#04201c;box-shadow:0 0 22px rgba(45,212,191,.5)}
 .stage.off .veil{display:grid}.stage:not(.off) .veil{display:none}

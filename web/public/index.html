@@ -14,6 +14,7 @@
 <section id="landingView" class="land">
   <button class="btn lang" data-lang-toggle><svg class="" data-ic="globe" viewBox="0 0 24 24"></svg><span data-lang-label>العربية</span></button>
   <div class="mark">AXIS</div>
+  <span class="tag g preview-label" data-preview-copy="preview">PUBLIC PREVIEW V0.1</span>
   <h1 data-i18n-html="tl">Touchless control with <b>hand gestures</b></h1>
   <div class="pill" data-i18n="uni">University of Jeddah · Graduation research</div>
   <div class="entries">
@@ -21,12 +22,13 @@
     <button class="entry" data-enter-mode="researcher"><div class="ic"><svg class="" data-ic="chart" viewBox="0 0 24 24"></svg></div><strong data-i18n="res">Researcher</strong><span data-i18n="rd">Analytics, filters and export</span><em><span data-i18n="open">Open</span> <svg class="" data-ic="arr" viewBox="0 0 24 24"></svg></em></button>
   </div>
   <div class="pill"><svg class="" data-ic="shield" viewBox="0 0 24 24"></svg><span data-i18n="priv">Camera stays local. No images stored.</span></div>
+  <p class="preview-note" data-preview-copy="underdev">Research features are under development. No participant data collection or submission is enabled.</p>
 </section>
 
 <!-- APP SHELL -->
 <main id="appView" hidden>
   <header class="top">
-    <div class="logo">AXIS<small data-i18n="sub">Gesture Interface</small></div>
+    <div class="logo">AXIS<small data-i18n="sub">Gesture Interface</small></div><span class="tag g preview-label" data-preview-copy="preview">PUBLIC PREVIEW V0.1</span>
     <nav id="participantNav" class="nav" aria-label="Participant sections" hidden><button class="role-nav-item active" data-participant-section="introduction"><i>01</i><span data-i18n="intro">Intro</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="guide"><i>02</i><span data-i18n="guide">Guide</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="practice"><i>03</i><span data-i18n="prac">Practice</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="test"><i>04</i><span data-i18n="test">Test</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button><button class="role-nav-item" data-participant-section="survey"><i>05</i><span data-i18n="survey">Survey</span><span class="lk"><svg class="" data-ic="lock" viewBox="0 0 24 24"></svg></span></button></nav>
     <nav id="researchNav" class="nav" aria-label="Researcher sections" hidden><button class="role-nav-item active" data-research-section="overview"><i>01</i><span data-i18n="ov">Overview</span></button><button class="role-nav-item" data-research-section="participants"><i>02</i><span data-i18n="pa">Participants</span></button><button class="role-nav-item" data-research-section="hci"><i>03</i><span data-i18n="hci">HCI Analysis</span></button><button class="role-nav-item" data-research-section="ml"><i>04</i><span data-i18n="ml">ML Performance</span></button><button class="role-nav-item" data-research-section="usability"><i>05</i><span data-i18n="us">Usability</span></button><button class="role-nav-item" data-research-section="export"><i>06</i><span data-i18n="ex">Export</span></button><button class="role-nav-item sep diagnostic-link" data-research-section="diagnostic"><svg class="" data-ic="play" viewBox="0 0 24 24"></svg><span data-i18n="live">Live Diagnostic</span></button></nav>
     <span id="modeLabel" hidden></span>
@@ -91,7 +93,7 @@
     <!-- SHARED WORKSPACE (participant Practice + researcher Live Diagnostic). One camera pipeline. -->
     <section id="diagnosticWorkspace" class="grid g2" hidden aria-label="AXIS live interface">
       <div class="card">
-        <h3><div class="seg" role="tablist"><button class="mode-tab active" data-play-mode="move" data-i18n="mv">Move</button><button class="mode-tab" data-play-mode="click" data-i18n="ck">Click</button><button class="mode-tab" data-play-mode="drag" data-i18n="dr">Drag</button><button class="mode-tab" data-play-mode="scroll" data-i18n="sc">Scroll</button><button class="mode-tab" data-play-mode="zoom" data-i18n="zm">Zoom</button></div><span class="tag t" id="playHint"></span></h3>
+        <h3><div class="seg" role="tablist"><button class="mode-tab active" data-play-mode="move" data-i18n="mv">Move</button><button class="mode-tab" data-play-mode="click" data-i18n="ck">Click</button><button class="mode-tab" data-play-mode="drag" data-i18n="dr">Drag</button><button class="mode-tab" data-play-mode="scroll" data-i18n="sc">Scroll</button><button class="mode-tab" data-play-mode="zoom" data-i18n="zm">Zoom</button></div><span class="tag t" id="playHint"></span><span class="tag g" id="scrollStatus" hidden data-preview-copy="scrollExperimental">EXPERIMENTAL</span></h3>
         <div id="playground" class="stage playground mode-move off" tabindex="0" aria-label="Gesture interaction playground">
           <div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div><div class="tgt practice-move target-one"></div>
           <div class="tgt practice-click target-two" hidden></div><div class="tgt practice-click target-two" hidden></div><div class="tgt practice-click target-two" hidden></div>
@@ -157,5 +159,6 @@
 <script src="./onnx/ort.min.js"></script>
 <script type="module" src="./app.js"></script>
 <script src="./ui.js"></script>
+<script src="./preview-copy.js"></script>
 </body>
 </html>

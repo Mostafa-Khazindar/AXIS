@@ -12,5 +12,6 @@ actions.update({gesture:'fist',confidence:.9,rawGesture:'fist'},points,2);
 check('hand loss resets active state',actions.update({gesture:'none'},null,3).reason==='hand_loss' && events.includes('release'));
 actions.emergencyStopNow(); check('emergency stop disables actions',!actions.enabled && actions.emergencyStopped);
 const recognizer=new HybridRecognizer({holdFrames:2,smoothingFrames:2}); const none=recognizer.classify(null); check('recognizer handles hand loss',none.gesture==='none');
+const scrollState={scrollTop:0,scrollHeight:568,clientHeight:240}; const scrollActions=new ActionController({onScroll:(delta)=>{scrollState.scrollTop=Math.max(0,Math.min(scrollState.scrollHeight-scrollState.clientHeight,scrollState.scrollTop+delta*400));}}); scrollActions.setEnabled(true); const peace={gesture:'peace',rawGesture:'peace',confidence:.95}; const scrollPoints=(y)=>Array.from({length:21},()=>[.5,y,0]); scrollActions.update(peace,scrollPoints(.4),4); scrollActions.update(peace,scrollPoints(.5),5); check('scroll action changes bounded container',Math.abs(scrollState.scrollTop-40)<1e-9 && scrollState.scrollTop<=scrollState.scrollHeight-scrollState.clientHeight);
 document.querySelector('#out').textContent=lines.join('\n')+`\n\n${lines.length} assertions passed.`;
 </script>

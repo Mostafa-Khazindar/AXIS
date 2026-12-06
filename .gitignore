@@ -38,6 +38,10 @@ env/
 .idea/
 .vscode/
 
+# Local deployment build and CI dependencies
+web/ci/node_modules/
+web/ci/out/
+
 # Local MediaPipe assets
 *.task
 !assets/

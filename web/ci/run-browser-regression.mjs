@@ -41,12 +41,48 @@ async function assertPage(pathname, expectedText) {
   console.log(`${pathname}: ${expectedText}`);
 }
 
+async function assertParticipantNavigation() {
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle' });
+  await page.locator('[data-enter-mode="participant"]').click();
+  await page.waitForFunction(() => document.querySelector('#participantFlowControls') && !document.querySelector('#participantFlowControls').hidden);
+  const state = () => page.evaluate(() => ({
+    section: document.querySelector('[data-participant-section].active')?.dataset.participantSection,
+    step: document.querySelector('#participantFlowStep')?.textContent,
+    backDisabled: document.querySelector('#participantBack')?.disabled,
+    nextDisabled: document.querySelector('#participantNext')?.disabled,
+    dir: document.documentElement.dir,
+  }));
+  let current = await state();
+  if (current.section !== 'introduction' || current.step !== '1 / 5' || !current.backDisabled || current.nextDisabled) throw new Error(`participant intro state invalid: ${JSON.stringify(current)}`);
+  await page.locator('#cameraConsent').check();
+  for (const expected of [['guide', '2 / 5'], ['practice', '3 / 5'], ['test', '4 / 5']]) {
+    await page.locator('#participantNext').click();
+    current = await state();
+    if (current.section !== expected[0] || current.step !== expected[1]) throw new Error(`participant forward state invalid: ${JSON.stringify(current)}`);
+  }
+  await page.locator('#participantBack').click();
+  current = await state();
+  if (current.section !== 'practice' || current.step !== '3 / 5') throw new Error(`participant back state invalid: ${JSON.stringify(current)}`);
+  await page.locator('#participantBack').click();
+  current = await state();
+  if (current.section !== 'guide' || current.step !== '2 / 5') throw new Error(`participant second back state invalid: ${JSON.stringify(current)}`);
+  await page.locator('#appView [data-lang-toggle]').click();
+  current = await state();
+  if (current.dir !== 'rtl') throw new Error(`RTL state invalid: ${JSON.stringify(current)}`);
+  await page.locator('#participantBack').click();
+  current = await state();
+  if (current.section !== 'introduction' || current.step !== '1 / 5') throw new Error(`RTL back state invalid: ${JSON.stringify(current)}`);
+  await page.locator('#appView [data-lang-toggle]').click();
+  console.log('index.html: participant forward/back and RTL/LTR navigation PASS');
+}
+
 try {
   await assertPage('w3-tests.html', '8 assertions passed');
   await assertPage('participant-flow-tests.html', '10 assertions passed');
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelector('#parityStatus')?.textContent?.includes('W1 parity PASS'), null, { timeout: 30000 });
   console.log('index.html: W1 parity PASS');
+  await assertParticipantNavigation();
   if (pageErrors.length || requestFailures.length) {
     throw new Error(`Browser errors: ${JSON.stringify({ pageErrors, requestFailures })}`);
   }

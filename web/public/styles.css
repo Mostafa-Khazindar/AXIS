@@ -130,6 +130,14 @@ button{cursor:pointer}
 .notice.show{display:block;animation:up .25s}
 .notice.ok{border-color:var(--tq)}.notice.error{border-color:var(--rd);color:#ffb4ad}
 #participantSteps{display:none!important}
+.flow-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 4px;padding:8px 10px;background:var(--p);border:1px solid var(--bd);border-radius:10px}
+.flow-controls[hidden]{display:none}
+.flow-progress{display:flex;align-items:center;justify-content:center;gap:8px;min-width:150px;color:var(--mu);font-size:12px}
+.flow-progress strong{color:var(--tx);white-space:nowrap}
+.flow-track{width:90px;height:4px;border-radius:999px;background:var(--p2);overflow:hidden}
+.flow-track i{display:block;width:20%;height:100%;border-radius:inherit;background:var(--tq);transition:width .2s ease}
+.flow-controls .btn:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:640px){.flow-controls{gap:8px}.flow-controls .btn{padding:6px 9px}.flow-progress{min-width:0;flex:1}.flow-track{width:48px}}
 /* practice stage: runtime positions #virtualCursor and #dragObject in % of #playground */
 .stage{min-height:300px;position:relative}
 .stage .practice-move,.stage .practice-click{flex:none}

@@ -66,6 +66,16 @@
       </div>
     </section>
 
+    <div id="participantFlowControls" class="flow-controls" hidden aria-label="Participant flow navigation">
+      <button id="participantBack" class="btn" type="button"><span aria-hidden="true" data-flow-arrow="back">←</span><span data-flow-label="back">Back</span></button>
+      <div class="flow-progress" aria-live="polite">
+        <span data-flow-label="progress">Step</span>
+        <strong id="participantFlowStep">1 / 5</strong>
+        <span class="flow-track" aria-hidden="true"><i id="participantFlowFill"></i></span>
+      </div>
+      <button id="participantNext" class="btn pri" type="button"><span data-flow-label="next">Next</span><span aria-hidden="true" data-flow-arrow="next">→</span></button>
+    </div>
+
     <!-- RESEARCHER DASHBOARD -->
     <section id="researchDashboard" hidden>
       <div id="researchFilters" class="filters"></div>

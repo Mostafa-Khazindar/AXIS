@@ -22,5 +22,11 @@ check('unstable fist does not trigger unintended click', !badFist.dispatched && 
 guard.update({gesture:'thumbs_up',confidence:.9,rawGesture:'thumbs_up'},points,13,3000);
 const panelCool=guard.update({gesture:'thumbs_up',confidence:.9,rawGesture:'thumbs_up'},points,14,3200);
 check('thumbs_up respects cooldown', guardPanels.length===1 && !panelCool.dispatched && panelCool.reason==='cooldown');
+const makeHand=(rad)=>{const pts=Array.from({length:21},()=>[0,0,0]);[[5,6,8],[9,10,12],[13,14,16],[17,18,20]].forEach(([m,p,t])=>{pts[m]=[0,0,0];pts[p]=[0,-1,0];pts[t]=[Math.sin(rad),-1-Math.cos(rad),0];});return pts;};
+const releaseMoves=[]; const releaseCtrl=new ActionController({onCursor:()=>releaseMoves.push(1)}); releaseCtrl.setEnabled(true);
+releaseCtrl.update(open,makeHand(0.85),20,4000);
+const rel1=releaseCtrl.update(open,makeHand(0.48),21,4100);
+const rel2=releaseCtrl.update(open,makeHand(0.48),22,4200);
+check('natural open palm releases closing-intent latch', !rel1.dispatched && rel2.dispatched && releaseMoves.length===1 && releaseCtrl.clickArmed===true);
 document.querySelector('#out').textContent=lines.join('\n')+`\n\n${lines.length} assertions passed.`;
 </script>

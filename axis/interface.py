@@ -581,7 +581,7 @@ class UserInterface:
 
     _CLOSING_CURL_THRESHOLD = 0.65  # radians; initial experimental value
     _CLOSING_MIN_FINGERS = 2
-    _CLOSING_RELEASE_THRESHOLD = 0.40  # radians; initial experimental value
+    _CLOSING_RELEASE_THRESHOLD = 0.55  # radians; allows natural relaxed open-palm curl (~0.43-0.51 rad) while still blocking half-curled transitions
     _CLOSING_RELEASE_MAX_FINGERS = 1
     _CLOSING_RELEASE_FRAMES = 2
     _DRAG_MOVE_THRESHOLD = 0.035

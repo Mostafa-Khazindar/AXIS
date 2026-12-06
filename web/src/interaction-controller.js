@@ -112,7 +112,7 @@ export class ActionController {
     const angles = triplets.map(([m, p, t]) => angle(points[p].map((v, i) => points[p][i] - points[m][i]), points[t].map((v, i) => points[t][i] - points[p][i])));
     const curled = angles.filter((v) => v >= 0.65).length;
     if (angles[0] >= 0.65 && curled >= 2) { this.closingLatched = true; this.releaseStreak = 0; return true; }
-    if (this.closingLatched && angles[0] < 0.40 && angles.filter((v) => v >= 0.40).length <= 1) this.releaseStreak += 1; else if (this.closingLatched) this.releaseStreak = 0;
+    if (this.closingLatched && angles[0] < 0.55 && angles.filter((v) => v >= 0.55).length <= 1) this.releaseStreak += 1; else if (this.closingLatched) this.releaseStreak = 0;
     if (this.releaseStreak >= 2) { this.closingLatched = false; this.releaseStreak = 0; }
     return this.closingLatched;
   }

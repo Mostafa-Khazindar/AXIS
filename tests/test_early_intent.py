@@ -260,6 +260,17 @@ class EarlyIntentTests(unittest.TestCase):
         self.assertIn("rejection_reason", fields)
         self.assertEqual(fields["rejection_reason"], "not_armed")
 
+    def test_natural_open_palm_releases_closing_intent_latch(self):
+        ui = _make_ui(_Tracker())
+        with patch.object(ui, "_finger_curl_angles", side_effect=[
+            (0.80, 0.85, 0.70, 0.65),  # curls -> latches closing intent
+            (0.44, 0.38, 0.33, 0.52),  # natural relaxed open palm frame 1
+            (0.44, 0.38, 0.33, 0.52),  # natural relaxed open palm frame 2 -> releases
+        ]):
+            self.assertTrue(ui._update_closing_intent([])[0])
+            self.assertTrue(ui._update_closing_intent([])[0])
+            self.assertFalse(ui._update_closing_intent([])[0])
+
 
 if __name__ == "__main__":
     unittest.main()

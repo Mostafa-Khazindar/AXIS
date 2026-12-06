@@ -429,25 +429,17 @@ class HandTracker:
                 _draw_hand(frame, pts, self.show_landmarks, self.show_bounding_box)
 
             # ── Gesture classification ────────────────────────────────────────
-            gesture    = "none"
-            confidence = 0.0
-            raw_gesture = "none"
-            raw_confidence = 0.0
-            smoothed_gesture = "none"
-            pending_gesture = "none"
-            pending_count = 0
             diagnostic_frame_id = self._frame_id + 1
-            if detected and landmarks:
-                res        = self._recognizer.classify(
-                    landmarks, mp_gesture, mp_conf, frame_id=diagnostic_frame_id
-                )
-                gesture    = res.gesture
-                confidence = res.confidence
-                raw_gesture = res.raw_gesture or "none"
-                raw_confidence = float(mp_conf)
-                smoothed_gesture = res.smoothed_gesture or "none"
-                pending_gesture = res.pending_gesture or "none"
-                pending_count = res.pending_count
+            res        = self._recognizer.classify(
+                landmarks if detected else None, mp_gesture, mp_conf, frame_id=diagnostic_frame_id
+            )
+            gesture    = res.gesture
+            confidence = res.confidence
+            raw_gesture = res.raw_gesture or "none"
+            raw_confidence = float(mp_conf)
+            smoothed_gesture = res.smoothed_gesture or "none"
+            pending_gesture = res.pending_gesture or "none"
+            pending_count = res.pending_count
 
             emit_diagnostic(
                 "tracker_frame",

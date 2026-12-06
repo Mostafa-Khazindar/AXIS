@@ -301,6 +301,39 @@ class ScrollZoomDragPinpointTests(unittest.TestCase):
         self.assertFalse(ui._fist_drag_active)
         self.assertIsNone(ui._drag_anchor)
 
+    def test_single_frame_tracking_blink_preserves_click_arm_and_drag(self):
+        tracker = _Tracker(frame_id=0, gesture="open_palm", landmarks=[(0.5, 0.5, 0.0)] * 21)
+        executor = _RecordingExecutor()
+        ui = _make_ui(tracker, executor)
+
+        ui._update_live()
+        self.assertTrue(ui._click_armed)
+
+        # Single blink frame: landmarks dropped momentarily while recognizer holds gesture
+        tracker.frame_id = 1
+        tracker.landmarks = None
+        ui._update_live()
+        self.assertTrue(ui._click_armed)
+
+        # Next frame recovers with fist -> left_click must still execute
+        tracker.frame_id = 2
+        tracker.gesture = "fist"
+        tracker.raw_gesture = "fist"
+        tracker.landmarks = [(0.5, 0.5, 0.0)] * 21
+        ui._update_live()
+        self.assertEqual([a for a, _ in executor.calls], ["move_mouse", "left_click"])
+
+        # Sustained hand loss (gesture == "none") immediately releases drag and disarms
+        ui._fist_drag_active = True
+        tracker.frame_id = 3
+        tracker.gesture = "none"
+        tracker.raw_gesture = "none"
+        tracker.landmarks = None
+        ui._update_live()
+        self.assertFalse(ui._click_armed)
+        self.assertFalse(ui._fist_drag_active)
+        self.assertEqual(executor.calls[-1], ("none", None))
+
 
 if __name__ == "__main__":
     unittest.main()

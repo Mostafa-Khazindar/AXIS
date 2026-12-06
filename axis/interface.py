@@ -759,11 +759,15 @@ class UserInterface:
             )
             discrete_mapping_agrees = raw_action_val == action_val
             if self.executor and self.executor.enabled:
-                if landmarks is None or gesture == "none":
+                if gesture == "none":
                     self._click_armed = False
                     self._reset_drag_state()
                     self._reset_closing_intent()
                     self.executor.execute("none", None)
+                elif landmarks is None:
+                    # Brief tracking blink while GestureRecognizer still holds the
+                    # confirmed gesture: keep click arm, drag, and scroll intact.
+                    pass
                 elif new_action_frame:
                     if (
                         getattr(self, "_fist_drag_active", False)

@@ -565,6 +565,9 @@ class UserInterface:
             self.tracker.stop()
             self.tracker = None
         if self.executor:
+            release_fn = getattr(self.executor, "release_drag", None)
+            if callable(release_fn):
+                release_fn()
             self.executor.enabled = False
             self.actions_btn.configure(text="○  ACTIONS", fg=_DIM)
         self._last_action_tracker  = None
@@ -1269,7 +1272,11 @@ class UserInterface:
             self._logging = False
             self._logger.end_session()
         if self.executor:
+            release_fn = getattr(self.executor, "release_drag", None)
+            if callable(release_fn):
+                release_fn()
             self.executor.enabled = False
+        self._reset_drag_state()
         if self.tracker:
             self.tracker.stop()
             self.tracker = None

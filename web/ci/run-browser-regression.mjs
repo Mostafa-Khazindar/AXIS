@@ -94,7 +94,7 @@ async function assertResearcherIsolation() {
 }
 
 try {
-  await assertPage('w3-tests.html', '12 assertions passed');
+  await assertPage('w3-tests.html', '16 assertions passed');
   await assertPage('participant-flow-tests.html', '10 assertions passed');
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelector('#parityStatus')?.textContent?.includes('W1 parity PASS'), null, { timeout: 30000 });

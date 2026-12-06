@@ -18,7 +18,7 @@ _MP_CATEGORY_MAP = {
     "Closed_Fist":  "fist",
     "Open_Palm":    "open_palm",
     "Pointing_Up":  "point",
-    "Thumb_Down":   "fist",     # Natural anatomical fallback: tucked/down thumb is treated as fist
+    "Thumb_Down":   None,       # Avoid accidental left-click when lowering hand
     "Thumb_Up":     "thumbs_up",
     "Victory":      "peace",
     "ILoveYou":     None,
@@ -57,9 +57,10 @@ class GestureResult:
 
 class GestureRecognizer:
     """Hybrid gesture recognizer with:
-      1. ML classifier (SVM/RF trained on landmark features) — primary
-      2. MediaPipe built-in gesture categories — secondary
-      3. Rule-based finger heuristics — fallback
+      1. Geometric pinch / ok_sign rules
+      2. MediaPipe built-in gesture categories (when confident)
+      3. Rule-based finger heuristics fallback
+      4. Trained ML classifier (SVM/RF on 28 geometric features)
 
     Includes temporal smoothing and hold-to-confirm to prevent
     accidental command triggering (Midas Touch effect).
@@ -132,9 +133,10 @@ class GestureRecognizer:
         """Classify the current hand pose using available classifiers.
 
         Priority order:
-          1. Trained ML classifier (if loaded)
+          1. Geometric pinch / ok_sign rules
           2. MediaPipe built-in gesture (if available & confident)
-          3. Rule-based fallback
+          3. Rule-based heuristics fallback
+          4. Trained ML classifier (if loaded)
         """
         if landmarks is None or len(landmarks) < 21:
             return self._hold_check("none", 0.0, frame_id)

@@ -215,12 +215,22 @@ class FallbackRuleClassifier:
 
         # Normalized pinch distance: Euclidean distance between thumb tip and index tip
         pinch_dist_norm = FeatureExtractor._distance(thumb_tip, landmarks[FeatureExtractor.INDEX_TIP]) / palm_size
+        idx_ext = FeatureExtractor._distance(
+            landmarks[FeatureExtractor.INDEX_TIP], landmarks[FeatureExtractor.INDEX_MCP]
+        ) / palm_size
 
         # OK Sign: thumb and index fingertips are close, the index is curled,
         # and the other three fingers are extended.
         if (not index_up and middle_up and ring_up and pinky_up
                 and pinch_dist_norm < 0.20):
             return ("ok_sign", 0.95)
+
+        # Pinch with slightly curled index: detect before fingers_up_count == 0
+        # so a pinch is never misclassified as a fist (accidental click), while
+        # requiring idx_ext > 0.48 so a tight closed fist never triggers pinch.
+        if (pinch_dist_norm < 0.20 and not (middle_up and ring_up and pinky_up)
+                and idx_ext > 0.48):
+            return ("pinch", 0.92)
 
         # 1. Closed Fist vs Thumbs Up (all 4 fingers curled)
         if fingers_up_count == 0:

@@ -94,6 +94,7 @@ class ActionExecutor:
         self._mode          = _Mode.NORMAL
         self._scroll_anchor = None     # (y,) when scroll mode activated
         self._zoom_anchor   = None     # distance when zoom mode activated
+        self._zoom_y_anchor = None     # palm_y when zoom mode activated
         self._drag_active   = False
 
         # Per-action cooldown timestamps
@@ -172,6 +173,7 @@ class ActionExecutor:
             if self._mode == _Mode.ZOOM and action != "zoom_mode":
                 self._mode = _Mode.NORMAL
                 self._zoom_anchor = None
+                self._zoom_y_anchor = None
 
             dispatch = {
                 "move_mouse":    lambda: self._move_mouse(landmarks),
@@ -205,6 +207,7 @@ class ActionExecutor:
         self._mode = _Mode.NORMAL
         self._scroll_anchor = None
         self._zoom_anchor = None
+        self._zoom_y_anchor = None
 
         # These calls may themselves raise while the pointer is in a fail-safe
         # corner, so cleanup must never re-enable or mask the disabled state.
@@ -463,38 +466,46 @@ class ActionExecutor:
     # ── Zoom mode (pinch distance) ────────────────────────────────────────────
 
     def _enter_zoom_mode(self, landmarks):
-        """Zoom mode: distance between thumb tip and index tip controls zoom.
-        Increasing distance → zoom in (Ctrl+scroll up).
-        Decreasing distance → zoom out (Ctrl+scroll down)."""
+        """Zoom mode: supports both pinched hand vertical movement (up=zoom in,
+        down=zoom out) and thumb-index spread distance."""
         if landmarks is None or len(landmarks) < 21:
             return
 
-        thumb = landmarks[self._IDX_THUMB]
-        index = landmarks[self._IDX_TIP]
-        dist  = np.sqrt((thumb[0]-index[0])**2 + (thumb[1]-index[1])**2)
+        thumb  = landmarks[self._IDX_THUMB]
+        index  = landmarks[self._IDX_TIP]
+        palm_y = float(landmarks[self._IDX_PALM][1])
+        dist   = float(np.sqrt((thumb[0] - index[0]) ** 2 + (thumb[1] - index[1]) ** 2))
 
-        if self._mode != _Mode.ZOOM:
+        if self._mode != _Mode.ZOOM or self._zoom_anchor is None:
             self._mode = _Mode.ZOOM
             self._zoom_anchor = dist
+            self._zoom_y_anchor = palm_y
             return
 
-        if self._zoom_anchor is not None:
-            delta = dist - self._zoom_anchor
-            if abs(delta) > 0.02 and self._cooldown("zoom", 0.15):
-                direction = 1 if delta > 0 else -1
+        delta_dist = dist - self._zoom_anchor
+        delta_y = (self._zoom_y_anchor - palm_y) if self._zoom_y_anchor is not None else 0.0
+
+        if abs(delta_dist) > 0.02:
+            direction = 1 if delta_dist > 0 else -1
+        elif abs(delta_y) > 0.025:
+            direction = 1 if delta_y > 0 else -1
+        else:
+            return
+
+        if self._cooldown("zoom", 0.15):
+            try:
+                pyautogui.keyDown("ctrl")
                 try:
-                    pyautogui.keyDown("ctrl")
-                    try:
-                        pyautogui.scroll(direction * self._WHEEL_DELTA)
-                    finally:
-                        pyautogui.keyUp("ctrl")
-                except pyautogui.FailSafeException:
-                    self._disable_after_failsafe()
-                    return
-                except Exception:
-                    pass
-                # Update anchor for continuous zoom
-                self._zoom_anchor = dist
+                    pyautogui.scroll(direction * self._WHEEL_DELTA)
+                finally:
+                    pyautogui.keyUp("ctrl")
+            except pyautogui.FailSafeException:
+                self._disable_after_failsafe()
+                return
+            except Exception:
+                pass
+            self._zoom_anchor = dist
+            self._zoom_y_anchor = palm_y
 
     # ── Drag ──────────────────────────────────────────────────────────────────
 
@@ -574,6 +585,7 @@ class ActionExecutor:
         self._mode          = _Mode.NORMAL
         self._scroll_anchor = None
         self._zoom_anchor   = None
+        self._zoom_y_anchor = None
 
     # ── Volume ────────────────────────────────────────────────────────────────
 

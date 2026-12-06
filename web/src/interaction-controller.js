@@ -20,7 +20,7 @@ export const MP_CATEGORY_MAP = {
   Closed_Fist: 'fist',
   Open_Palm: 'open_palm',
   Pointing_Up: 'point',
-  Thumb_Down: 'fist',
+  Thumb_Down: null,
   Thumb_Up: 'thumbs_up',
   Victory: 'peace',
   ILoveYou: null,
@@ -54,7 +54,9 @@ export function geometryClassify(points) {
   ]; const count = up.filter(Boolean).length;
   const thumbTip = points[THUMB_TIP]; const thumbIp = points[THUMB_IP]; const thumbMcp = points[THUMB_MCP];
   const pinch = distance(thumbTip, points[INDEX_TIP]) / palm;
+  const idxExt = distance(points[INDEX_TIP], points[INDEX_MCP]) / palm;
   if (!up[0] && up[1] && up[2] && up[3] && pinch < 0.20) return { gesture: 'ok_sign', confidence: 0.95 };
+  if (pinch < 0.20 && !(up[1] && up[2] && up[3]) && idxExt > 0.48) return { gesture: 'pinch', confidence: 0.92 };
   if (count === 0) return { gesture: (thumbTip[1] < thumbMcp[1] - 0.04 && thumbTip[1] < thumbIp[1] && distance(thumbTip, points[WRIST]) / palm > 1.15) ? 'thumbs_up' : 'fist', confidence: count === 0 ? (thumbTip[1] < thumbMcp[1] - 0.04 && thumbTip[1] < thumbIp[1] ? 0.95 : 0.92) : 0 };
   if (count === 4) return { gesture: pinch < 0.20 ? 'ok_sign' : 'open_palm', confidence: 0.95 };
   if (up[0] && up[1] && !up[2] && !up[3]) return { gesture: 'peace', confidence: 0.95 };
@@ -96,7 +98,7 @@ export class HybridRecognizer {
 export class ActionController {
   constructor({ onCursor, onClick, onContext, onScroll, onZoom, onPanel, onConfirm, onDrag } = {}) {
     this.enabled = false; this.emergencyStopped = false; this.lastFrame = -1; this.clickArmed = false;
-    this.mode = 'normal'; this.dragging = false; this.lastClick = 0; this.lastPanel = -Infinity; this.lastConfirm = -Infinity; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null;
+    this.mode = 'normal'; this.dragging = false; this.lastClick = 0; this.lastPanel = -Infinity; this.lastConfirm = -Infinity; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null; this.zoomYAnchor = null;
     this.closingLatched = false; this.releaseStreak = 0;
     this.onCursor = onCursor || (() => {}); this.onClick = onClick || (() => {}); this.onContext = onContext || (() => {});
     this.onScroll = onScroll || (() => {}); this.onZoom = onZoom || (() => {}); this.onPanel = onPanel || (() => {});
@@ -105,7 +107,8 @@ export class ActionController {
   setEnabled(value) { this.enabled = Boolean(value) && !this.emergencyStopped; if (!this.enabled) this.reset(); }
   emergencyStopNow() { this.emergencyStopped = true; this.enabled = false; this.reset(); }
   rearm() { this.emergencyStopped = false; this.reset(); }
-  reset() { if (this.dragging) this.onDrag(null, false); this.dragging = false; this.mode = 'normal'; this.clickArmed = false; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null; this.closingLatched = false; this.releaseStreak = 0; }
+  #releaseDrag() { if (this.dragging) this.onDrag(null, false); this.dragging = false; }
+  reset() { this.#releaseDrag(); this.mode = 'normal'; this.clickArmed = false; this.prevCursor = null; this.smoothedCursor = null; this.zoomAnchor = null; this.zoomYAnchor = null; this.closingLatched = false; this.releaseStreak = 0; }
   #closingIntent(points) {
     if (!points || points.length !== 21) { this.closingLatched = false; this.releaseStreak = 0; return false; }
     const triplets = [[INDEX_MCP, INDEX_PIP, INDEX_TIP], [MIDDLE_MCP, MIDDLE_PIP, MIDDLE_TIP], [RING_MCP, RING_PIP, RING_TIP], [PINKY_MCP, PINKY_PIP, PINKY_TIP]];
@@ -121,6 +124,9 @@ export class ActionController {
     if (!points || result.gesture === 'none') { this.reset(); return { dispatched: false, reason: 'hand_loss' }; }
     if (!this.enabled) return { dispatched: false, reason: 'disabled' };
     const gesture = result.gesture;
+    if (gesture !== 'fist') this.#releaseDrag();
+    if (gesture !== 'peace') this.prevCursor = null;
+    if (gesture !== 'pinch') { this.zoomAnchor = null; this.zoomYAnchor = null; }
     if (gesture === 'open_palm') {
       const closing = this.#closingIntent(points);
       const transition = result.rawGesture && result.rawGesture !== 'open_palm';
@@ -146,8 +152,42 @@ export class ActionController {
       if (this.clickArmed && now - this.lastClick >= 500) { this.onContext(this.#cursor(points[MIDDLE_MCP])); this.lastClick = now; this.clickArmed = false; }
       return { dispatched: true, action: 'context_menu' };
     }
-    if (gesture === 'peace') { this.mode = 'scroll'; this.onScroll(points[WRIST][1] - (this.prevCursor?.y ?? points[WRIST][1])); this.prevCursor = { y: points[WRIST][1] }; return { dispatched: true, action: 'scroll_mode' }; }
-    if (gesture === 'pinch') { this.mode = 'zoom'; const d = distance(points[THUMB_TIP], points[INDEX_TIP]); const delta = this.zoomAnchor == null ? 0 : d - this.zoomAnchor; this.zoomAnchor = d; if (Math.abs(delta) > 0.02) this.onZoom(delta); return { dispatched: true, action: 'zoom_mode' }; }
+    if (gesture === 'peace') {
+      this.mode = 'scroll';
+      const y = points[WRIST][1];
+      if (this.prevCursor == null) {
+        this.prevCursor = { y };
+      } else {
+        const delta = y - this.prevCursor.y;
+        if (Math.abs(delta) > 0.015) {
+          this.onScroll(delta);
+          this.prevCursor = { y };
+        }
+      }
+      return { dispatched: true, action: 'scroll_mode' };
+    }
+    if (gesture === 'pinch') {
+      this.mode = 'zoom';
+      const d = distance(points[THUMB_TIP], points[INDEX_TIP]);
+      const py = points[MIDDLE_MCP][1];
+      if (this.zoomAnchor == null) {
+        this.zoomAnchor = d;
+        this.zoomYAnchor = py;
+        return { dispatched: true, action: 'zoom_mode' };
+      }
+      const dd = d - this.zoomAnchor;
+      const dy = this.zoomYAnchor == null ? 0 : this.zoomYAnchor - py;
+      if (Math.abs(dd) > 0.02) {
+        this.onZoom(dd);
+        this.zoomAnchor = d;
+        this.zoomYAnchor = py;
+      } else if (Math.abs(dy) > 0.025) {
+        this.onZoom(dy);
+        this.zoomAnchor = d;
+        this.zoomYAnchor = py;
+      }
+      return { dispatched: true, action: 'zoom_mode' };
+    }
     if (gesture === 'thumbs_up') {
       if (!stable) return { dispatched: false, reason: 'unstable_transition' };
       this.mode = 'normal';

@@ -346,6 +346,73 @@ class ScrollZoomDragPinpointTests(unittest.TestCase):
         out_720 = HandTracker._prepare_inference_frame(frame_720)
         self.assertEqual(out_720.shape, (360, 640, 3))
 
+    def test_pinch_vertical_movement_zooms_without_unpinching(self):
+        executor = actions.ActionExecutor(smoothing_mode="adaptive_ema")
+        executor.enabled = True
+        base_delta = 120 if sys.platform == "win32" else 1
+
+        def pinched(y):
+            lm = [(0.5, y, 0.0)] * 21
+            lm[4] = (0.50, y - 0.01, 0.0)
+            lm[8] = (0.505, y - 0.01, 0.0)
+            lm[9] = (0.50, y, 0.0)
+            return lm
+
+        executor.execute("zoom_mode", pinched(0.50))
+        executor.execute("zoom_mode", pinched(0.44))  # hand moves up -> zoom in (+delta)
+        self.assertEqual(self.gui.scrolls, [base_delta])
+        self.assertEqual(self.gui.keys_down, ["ctrl"])
+        self.assertEqual(self.gui.keys_up, ["ctrl"])
+
+        executor._last["zoom"] = 0.0
+        executor.execute("zoom_mode", pinched(0.52))  # hand moves down -> zoom out (-delta)
+        self.assertEqual(self.gui.scrolls, [base_delta, -base_delta])
+        self.assertEqual(len(self.gui.keys_down), 2)
+        self.assertEqual(len(self.gui.keys_up), 2)
+
+    def test_stop_tracking_and_quit_release_active_drag(self):
+        for method_name in ("_stop_tracking", "_quit"):
+            tracker = _Tracker(frame_id=0, gesture="open_palm", landmarks=[(0.5, 0.5, 0.0)] * 21)
+            tracker.stop = lambda: None
+            executor = _RecordingExecutor()
+            ui = _make_ui(tracker, executor)
+            ui._fist_drag_active = True
+            ui.start_btn = type("B", (), {"configure": lambda self, **kw: None})()
+            ui.status_dot = type("D", (), {"configure": lambda self, **kw: None})()
+            ui._reset_status = lambda: None
+            ui._show_placeholder = lambda: None
+            ui.root = type("R", (), {"after": lambda self, *a: None, "destroy": lambda self: None})()
+
+            getattr(ui, method_name)()
+
+            self.assertFalse(executor.enabled)
+            self.assertEqual(executor.drag_released, 1)
+            self.assertFalse(ui._fist_drag_active)
+
+    def test_pinch_curled_index_not_fist_and_thumb_down_unmapped(self):
+        from axis.classifier import FallbackRuleClassifier
+        from axis.gestures import _MP_CATEGORY_MAP
+
+        self.assertIsNone(_MP_CATEGORY_MAP["Thumb_Down"])
+
+        lm = [(0.0, 0.0, 0.0)] * 21
+        lm[9] = (0.0, -0.4, 0.0)
+        lm[4] = (0.0, -0.60, 0.0)
+        lm[5] = (0.0, -0.30, 0.0)
+        lm[6] = (0.0, -0.45, 0.0)
+        lm[8] = (0.01, -0.58, 0.0)  # pinch close to thumb, idx_ext > 0.48, tip dist < pip dist if curled
+        # Make index tip closer to wrist than PIP so fingers_up_count == 0
+        lm[6] = (0.0, -0.65, 0.0)
+        lm[8] = (0.01, -0.60, 0.0)
+        lm[10] = (0.0, -0.25, 0.0)
+        lm[12] = (0.0, -0.15, 0.0)
+        lm[14] = (0.0, -0.25, 0.0)
+        lm[16] = (0.0, -0.15, 0.0)
+        lm[18] = (0.0, -0.25, 0.0)
+        lm[20] = (0.0, -0.15, 0.0)
+        g, _ = FallbackRuleClassifier.classify(lm)
+        self.assertEqual(g, "pinch")
+
 
 if __name__ == "__main__":
     unittest.main()

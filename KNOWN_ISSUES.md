@@ -1,3 +1,6 @@
+> **[CURRENT STATUS UPDATE — READ FIRST](PRESENTATION_AND_DOCS_BRIEF.md):**
+> Entries below (`BUG-001`, `PERF-001`, "4 tests") are **archived historical records from December 2, 2026**. Cursor movement, Windows `±120` scroll/zoom, hold-fist drag & release, `Thumb_Up` open-palm false triggers, 4:3 aspect-ratio distortion, low-light recovery, and **59/59 unit tests** have since been fixed and verified. See [PRESENTATION_AND_DOCS_BRIEF.md](PRESENTATION_AND_DOCS_BRIEF.md) and [docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md) for current verified facts vs remaining live-participant `TBD` items.
+
 # Known Issues and Blockers
 
 ## Runtime

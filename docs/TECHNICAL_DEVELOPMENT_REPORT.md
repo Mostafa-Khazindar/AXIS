@@ -1,3 +1,6 @@
+> **[CURRENT SCOPE & STATUS NOTICE — READ FIRST](../PRESENTATION_AND_DOCS_BRIEF.md):**
+> This technical report was written as a historical audit of the `web/` integration branch. **The `web/` browser plan has since been disregarded — AXIS Desktop (Python) is the sole final deliverable.** See [../PRESENTATION_AND_DOCS_BRIEF.md](../PRESENTATION_AND_DOCS_BRIEF.md) and [EVALUATION_PLAN.md](EVALUATION_PLAN.md) for the current Desktop architecture, fixes, **59/59** test status, and verified benchmarks.
+
 # AXIS Technical Development Report
 
 **Project:** AXIS — Touchless Human-Computer Interaction  

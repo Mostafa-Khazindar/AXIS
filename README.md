@@ -1,5 +1,8 @@
 # AXIS — Touchless Hand Gesture Interface
 
+> **[CURRENT STATUS — READ FIRST](PRESENTATION_AND_DOCS_BRIEF.md):**
+> **AXIS Desktop (Python)** is the sole final GP2 deliverable (**59/59 unit tests passing**, all major tracking/click/scroll/drag/zoom/low-light fixes applied; see [docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md)). **The `web/` browser app plan has been disregarded and archived** — do not include it in final presentations or reports. Text below describing "Shared Baseline" reflects earlier repo history.
+
 هذا المجلد هو **Shared Baseline** للتطوير المتوازي. يحتوي على نسخة العمل المشتركة فقط؛ لا يُعدّل مشروع AXIS الأصلي ولا تُرفع بيانات المشاركين أو السجلات أو builds.
 
 للمسؤوليات وقواعد الدمج راجع [TEAM_TASKS.md](TEAM_TASKS.md)، [DATA_ML_TASKS.md](DATA_ML_TASKS.md)، [COLLEAGUE_TASKS.md](COLLEAGUE_TASKS.md)، و[MERGE_GUIDE.md](MERGE_GUIDE.md).

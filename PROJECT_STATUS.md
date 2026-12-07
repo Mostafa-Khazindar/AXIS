@@ -1,3 +1,6 @@
+> **[CURRENT STATUS UPDATE — READ FIRST](PRESENTATION_AND_DOCS_BRIEF.md):**
+> This file below is an **archived December 2, 2026 baseline snapshot** (before automated tests and fixes were added). As of the latest branch (`fix/p0-web-and-desktop`), **59/59 unit tests pass**, all major Desktop bugs are fixed, NASA-TLX + stage benchmarking are implemented ([docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md)), and the `web/` browser plan is disregarded. Do not cite older statements below (such as "no automated tests in `tests/`") as current status.
+
 # حالة المشروع عند إنشاء خط الأساس
 
 ## Baseline decision

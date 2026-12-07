@@ -413,6 +413,41 @@ class ScrollZoomDragPinpointTests(unittest.TestCase):
         g, _ = FallbackRuleClassifier.classify(lm)
         self.assertEqual(g, "pinch")
 
+    def test_open_palm_vetoes_false_mediapipe_thumbs_up(self):
+        from axis.gestures import GestureRecognizer
+
+        rec = GestureRecognizer(hold_frames=1, smoothing_frames=1)
+        # 5-finger open hand where MediaPipe falsely spikes Thumb_Up
+        open_lm = [(0.5, 0.5, 0.0)] * 21
+        open_lm[0] = (0.5, 0.8, 0.0)
+        for pip, tip, x in ((6, 8, 0.35), (10, 12, 0.45), (14, 16, 0.55), (18, 20, 0.65)):
+            open_lm[pip] = (x, 0.50, 0.0)
+            open_lm[tip] = (x, 0.30, 0.0)
+        open_lm[2] = (0.28, 0.68, 0.0)
+        open_lm[3] = (0.24, 0.60, 0.0)
+        open_lm[4] = (0.20, 0.52, 0.0)
+        res = rec.classify(open_lm, mp_gesture="Thumb_Up", mp_confidence=0.85)
+        self.assertEqual(res.gesture, "open_palm")
+
+        # True curled-finger thumbs up succeeds cleanly at >= 0.70
+        tu_lm = [(0.5, 0.65, 0.0)] * 21
+        tu_lm[0] = (0.5, 0.80, 0.0)
+        for pip, tip in ((6, 8), (10, 12), (14, 16), (18, 20)):
+            tu_lm[pip] = (0.5, 0.55, 0.0)
+            tu_lm[tip] = (0.5, 0.70, 0.0)
+        tu_lm[2] = (0.5, 0.55, 0.0)
+        tu_lm[3] = (0.5, 0.42, 0.0)
+        tu_lm[4] = (0.5, 0.30, 0.0)
+        res_tu = rec.classify(tu_lm, mp_gesture="Thumb_Up", mp_confidence=0.74)
+        self.assertEqual(res_tu.gesture, "thumbs_up")
+
+    def test_sus_and_nasa_tlx_scoring(self):
+        from evaluation.sus_questionnaire import calculate_sus, calculate_nasa_tlx
+
+        self.assertEqual(calculate_sus([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]), 100.0)
+        self.assertEqual(calculate_sus([3] * 10), 50.0)
+        self.assertEqual(calculate_nasa_tlx([20, 40, 30, 50, 40, 60]), 40.0)
+
 
 if __name__ == "__main__":
     unittest.main()

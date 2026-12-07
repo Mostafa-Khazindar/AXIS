@@ -66,6 +66,8 @@ class GestureRecognizer:
     accidental command triggering (Midas Touch effect).
     """
 
+    _THUMBS_UP_MIN_CONF = 0.70
+
     def __init__(
         self,
         confidence_threshold: float = 0.72,
@@ -121,6 +123,23 @@ class GestureRecognizer:
         except ImportError:
             self._fallback = None
 
+    @staticmethod
+    def _is_valid_thumbs_up(landmarks) -> bool:
+        """True only when all 4 non-thumb fingers are curled and the thumb points up.
+        Prevents tilted 5-finger open-palm movement from firing accidental Alt+Tab."""
+        if not landmarks or len(landmarks) < 21:
+            return False
+        wrist = landmarks[0]
+
+        def dist(a, b):
+            return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)):
+            if dist(landmarks[tip], wrist) > dist(landmarks[pip], wrist):
+                return False
+        thumb_tip, thumb_ip, thumb_mcp = landmarks[4], landmarks[3], landmarks[2]
+        return (thumb_tip[1] < thumb_mcp[1] - 0.04) and (thumb_tip[1] < thumb_ip[1])
+
     # ── Public API ────────────────────────────────────────────────────────────
 
     def classify(
@@ -161,7 +180,11 @@ class GestureRecognizer:
         # Google's model provides high accuracy on point, thumbs_up, fist, peace, open_palm.
         if gesture == "none" and mp_gesture and mp_gesture in _MP_CATEGORY_MAP:
             mapped = _MP_CATEGORY_MAP[mp_gesture]
-            if mapped and mp_confidence >= 0.60:
+            if mapped == "thumbs_up":
+                if mp_confidence >= self._THUMBS_UP_MIN_CONF and self._is_valid_thumbs_up(landmarks):
+                    gesture    = "thumbs_up"
+                    confidence = float(mp_confidence)
+            elif mapped and mp_confidence >= 0.60:
                 gesture    = mapped
                 confidence = float(mp_confidence)
 

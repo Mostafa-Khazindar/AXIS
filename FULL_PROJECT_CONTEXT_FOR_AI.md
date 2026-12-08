@@ -159,6 +159,11 @@ Every detected 21-landmark hand is converted into **28 scale- and translation-in
 
 *(Windows SmartScreen Operational Note: Unsigned student executables/downloads trigger `"Windows protected your PC"`. During user testing, run via supervisor laptop / USB / `git clone`, or unblock downloaded `.zip` via Properties → Unblock before extracting / `More info → Run anyway`.)*
 
+### Model / Dataset Training vs. User Familiarization (Strict Separation)
+- **Model / Dataset Training (Stage 2, Machine Learning):** Teaching `models/gesture_model.pkl` via `training/train_classifier.py` on labeled landmark CSVs (measured by Accuracy, Macro-F1, Confusion Matrix).
+- **User Familiarization / Onboarding (Stage 3, HCI Learnability):** Teaching human participants the 7 gestures during a short pre-trial warm-up (`<= 5 min` GP1 target) before timed evaluation (measured by Learnability time, TCT, Error Rate, SUS, NASA-TLX).
+- **No Data Leakage Rule:** User study trials evaluate the finished system and do **not** automatically retrain the model on participants being tested. If real human landmarks are later recorded (`training/collect_landmarks.py`) for ML retraining, training and test splits must be separated **strictly by participant** (held-out unseen users only).
+
 ---
 
 ## 8. Suggested 12-Slide GP2 Presentation Structure (For AI Deck Generation)

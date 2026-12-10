@@ -4,8 +4,9 @@ evaluation/analyze_study.py
 Statistical analysis script for HCI user study evaluation.
 
 Reads:
-  1. evaluation/tester_logs/study_summary.csv  (Trial kinematics & performance)
-  2. evaluation/results/sus_results.csv        (SUS usability questionnaires)
+  1. evaluation/tester_logs_v2/study_summary.csv  (fallback: evaluation/tester_logs/study_summary.csv)
+  2. evaluation/results/sus_results.csv           (SUS usability questionnaires)
+  3. evaluation/results/nasa_tlx_results.csv      (Raw NASA-TLX workload scores)
 
 Outputs:
   • Comparative statistics (Gesture vs Mouse) for:
@@ -13,7 +14,7 @@ Outputs:
       - Trajectory Path Efficiency Ratio (Actual / Straight)
       - Jitter Index (kinematic stability)
       - Error counts
-  • Composite SUS score analysis [Hypothesis H2]
+  • Composite SUS score analysis & Raw NASA-TLX workload summary
   • High-resolution comparative bar plots saved to evaluation/results/
 
 Usage:
@@ -22,16 +23,32 @@ Usage:
 
 import os
 import csv
-import sys
 import numpy as np
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def analyze():
-    summary_path = os.path.join(_PROJECT_ROOT, "evaluation", "tester_logs", "study_summary.csv")
-    sus_path     = os.path.join(_PROJECT_ROOT, "evaluation", "results", "sus_results.csv")
-    results_dir  = os.path.join(_PROJECT_ROOT, "evaluation", "results")
+def _parse_optional_float(val):
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() == "none":
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def analyze(project_root: str = None):
+    root = project_root or _PROJECT_ROOT
+    v2_path     = os.path.join(root, "evaluation", "tester_logs_v2", "study_summary.csv")
+    legacy_path = os.path.join(root, "evaluation", "tester_logs", "study_summary.csv")
+    summary_path = v2_path if os.path.exists(v2_path) else (legacy_path if os.path.exists(legacy_path) else v2_path)
+
+    sus_path     = os.path.join(root, "evaluation", "results", "sus_results.csv")
+    tlx_path     = os.path.join(root, "evaluation", "results", "nasa_tlx_results.csv")
+    results_dir  = os.path.join(root, "evaluation", "results")
     os.makedirs(results_dir, exist_ok=True)
 
     print("=" * 70)
@@ -43,7 +60,7 @@ def analyze():
         print(f"\n[INFO] No trial summary found at {summary_path}")
         print("  To generate data, launch AXIS, click 'TEST' in the dock,")
         print("  and record participant trials for Gesture and Mouse conditions.")
-        return
+        return {"total_trials": 0, "summary_path": summary_path, "sus": None, "nasa_tlx": None, "chart_path": None}
 
     data = []
     with open(summary_path, "r", encoding="utf-8") as f:
@@ -57,7 +74,7 @@ def analyze():
                     "trial":     int(row.get("Trial", 1)),
                     "duration":  float(row.get("Duration_s", 0.0)),
                     "path_len":  float(row.get("Path_Length_px", 0.0)),
-                    "ratio":     float(row.get("Path_Efficiency_Ratio", 1.0)),
+                    "ratio":     _parse_optional_float(row.get("Path_Efficiency_Ratio")),
                     "speed":     float(row.get("Mean_Speed_px_s", 0.0)),
                     "jitter":    float(row.get("Jitter_Index", 0.0)),
                     "errors":    int(row.get("Error_Count", 0)),
@@ -67,13 +84,14 @@ def analyze():
 
     if not data:
         print("\n[INFO] Trial summary CSV is empty. Complete some trials in TEST mode first.")
-        return
+        return {"total_trials": 0, "summary_path": summary_path, "sus": None, "nasa_tlx": None, "chart_path": None}
 
     # Group by Condition
     gesture_trials = [d for d in data if d["condition"] == "gesture"]
     mouse_trials   = [d for d in data if d["condition"] == "mouse"]
 
-    print(f"\n[DATA SUMMARY] Total trials recorded: {len(data)}")
+    print(f"\n[DATA SUMMARY] Source: {summary_path}")
+    print(f"  - Total trials recorded: {len(data)}")
     print(f"  - Gesture condition: {len(gesture_trials)} trials")
     print(f"  - Mouse condition:   {len(mouse_trials)} trials")
 
@@ -96,8 +114,8 @@ def analyze():
 
     plot_data = {}
     for label, key in metrics:
-        g_vals = [d[key] for d in gesture_trials]
-        m_vals = [d[key] for d in mouse_trials]
+        g_vals = [d[key] for d in gesture_trials if d[key] is not None]
+        m_vals = [d[key] for d in mouse_trials if d[key] is not None]
 
         g_m, g_s = calc_stats(g_vals)
         m_m, m_s = calc_stats(m_vals)
@@ -113,6 +131,7 @@ def analyze():
 
     # ── 2. Analyze SUS Questionnaire ──────────────────────────────────────────
     print("\n[SYSTEM USABILITY SCALE (SUS) EVALUATION]")
+    sus_summary = None
     if os.path.exists(sus_path):
         sus_scores = []
         with open(sus_path, "r", encoding="utf-8") as f:
@@ -133,6 +152,7 @@ def analyze():
             elif s_mean > 70: interp = "Acceptable"
             elif s_mean >= 50: interp = "Marginal"
 
+            sus_summary = {"n": len(sus_scores), "mean": s_mean, "sd": s_std, "interpretation": interp}
             print(f"  - Participants completed: {len(sus_scores)}")
             print(f"  - Mean SUS Score:         {s_mean:.2f} (SD = {s_std:.2f})")
             print(f"  - Benchmark Category:     {interp}")
@@ -140,7 +160,39 @@ def analyze():
     else:
         print("  - No SUS responses recorded yet (use 'SUS' button in AXIS dock).")
 
+    # ── 2b. Analyze Raw NASA-TLX Workload ─────────────────────────────────────
+    print("\n[RAW NASA-TLX WORKLOAD EVALUATION]")
+    tlx_summary = None
+    tlx_cols = ["Mental", "Physical", "Temporal", "Performance", "Effort", "Frustration"]
+    if os.path.exists(tlx_path):
+        overall_scores = []
+        subscale_vals = {c: [] for c in tlx_cols}
+        with open(tlx_path, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                ov = _parse_optional_float(row.get("NASA-TLX Score"))
+                if ov is not None:
+                    overall_scores.append(ov)
+                for col in tlx_cols:
+                    v = _parse_optional_float(row.get(col))
+                    if v is not None:
+                        subscale_vals[col].append(v)
+
+        if overall_scores:
+            t_mean = float(np.mean(overall_scores))
+            t_std  = float(np.std(overall_scores))
+            sub_means = {c: float(np.mean(vals)) for c, vals in subscale_vals.items() if vals}
+            tlx_summary = {"n": len(overall_scores), "mean": t_mean, "sd": t_std, "subscales": sub_means}
+            print(f"  - Participants completed: {len(overall_scores)}")
+            print(f"  - Mean Raw NASA-TLX:      {t_mean:.2f} / 100 (SD = {t_std:.2f})")
+            for col in tlx_cols:
+                if col in sub_means:
+                    print(f"      • {col:<12}: {sub_means[col]:.1f} / 100")
+    else:
+        print("  - No NASA-TLX responses recorded yet (use 'SUS' button in AXIS dock).")
+
     # ── 3. Render High-Resolution Comparison Chart ───────────────────────────
+    chart_path = None
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -185,6 +237,16 @@ def analyze():
         pass
 
     print("\nEvaluation analysis complete.")
+    return {
+        "total_trials": len(data),
+        "gesture_trials": len(gesture_trials),
+        "mouse_trials": len(mouse_trials),
+        "summary_path": summary_path,
+        "metrics": plot_data,
+        "sus": sus_summary,
+        "nasa_tlx": tlx_summary,
+        "chart_path": chart_path,
+    }
 
 
 if __name__ == "__main__":

@@ -1,7 +1,5 @@
 # AXIS — Adaptive Vision-Based Touchless Hand Gesture Interface
 
-> **For AI Assistants, Reports & Presentations:** Read **[FULL_PROJECT_CONTEXT_FOR_AI.md](FULL_PROJECT_CONTEXT_FOR_AI.md)** first — it contains the complete Desktop architecture, verified fixes, **59/59** test status, Stage 1 vs Stage 2 metrics, 2-phase study protocol, presentation/report outlines, and strict anti-hallucination rules (`TBD` vs verified numbers).
-
 AXIS is a Windows Desktop Human-Computer Interaction (HCI) application in Python that translates natural webcam hand gestures into real-time OS mouse and keyboard commands with high accuracy, low latency, and Midas-Touch protection.
 
 ---
@@ -24,7 +22,7 @@ python main.py --study                                         # Launch Particip
 python main.py --eval                                          # Evaluate ML model & Confusion Matrix (or RUN_EVALUATION.bat)
 python main.py --analyze                                       # Generate comparative statistical charts
 python -m evaluation.compare_stages --data data/landmarks_sample.csv  # Stage 1 (Rules) vs Stage 2 (Trained ML)
-python -m unittest discover -s tests -p "test*.py"             # Run full automated test suite (59/59 tests)
+python -m unittest discover -s tests -p "test*.py"             # Run full automated test suite (61/61 tests)
 ```
 
 ---
@@ -45,6 +43,6 @@ python -m unittest discover -s tests -p "test*.py"             # Run full automa
 
 ## Verification & Evaluation Summary
 
-- **Automated Unit & Regression Tests:** **59 / 59 OK** (`tests/`).
+- **Automated Unit & Regression Tests:** **61 / 61 OK** (`tests/`).
 - **Stage 1 (Rules Baseline) vs Stage 2 (Trained SVM) on `data/landmarks_sample.csv` (1,500 synthetic dev samples):** `70.00%` Accuracy / `0.6167` Macro F1 → `80.00%` Accuracy / `0.7294` Macro F1.
 - **User Study Suite Ready (`evaluation/`):** Includes Phase 1 Controlled Tasks + Phase 2 Free Exploration + combined **SUS + Raw NASA-TLX** post-test survey ([docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md)). Live human-participant study results remain **`TBD`** until trials are executed.
